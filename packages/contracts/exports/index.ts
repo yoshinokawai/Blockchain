@@ -9,6 +9,168 @@ export interface NetworkDeployment {
 }
 
 /**
- * Populated automatically after `forge build` and deployment scripts in Stage 2/3.
+ * Populated after deploying to Anvil (31337) or Polygon Amoy (80002).
  */
 export const DEPLOYMENTS: Partial<Record<number, NetworkDeployment>> = {};
+
+/**
+ * Minimal typed ABI for `IssuerRegistry` (consumed by viem in pinning-service, ssi-core, web-portal).
+ */
+export const ISSUER_REGISTRY_ABI = [
+  {
+    type: "function",
+    name: "isActiveIssuer",
+    stateMutability: "view",
+    inputs: [{ name: "issuer", type: "address" }],
+    outputs: [{ name: "", type: "bool" }]
+  },
+  {
+    type: "function",
+    name: "getIssuer",
+    stateMutability: "view",
+    inputs: [{ name: "issuer", type: "address" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "issuerAddress", type: "address" },
+          { name: "did", type: "string" },
+          { name: "institutionName", type: "string" },
+          { name: "isActive", type: "bool" },
+          { name: "registeredAt", type: "uint64" },
+          { name: "deactivatedAt", type: "uint64" }
+        ]
+      }
+    ]
+  },
+  {
+    type: "function",
+    name: "getIssuerAddressByDid",
+    stateMutability: "view",
+    inputs: [{ name: "did", type: "string" }],
+    outputs: [{ name: "", type: "address" }]
+  },
+  {
+    type: "function",
+    name: "registerIssuer",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "issuer", type: "address" },
+      { name: "did", type: "string" },
+      { name: "institutionName", type: "string" }
+    ],
+    outputs: []
+  }
+] as const;
+
+/**
+ * Minimal typed ABI for `AcademicCredential` (ERC721A + ERC-5192 Soulbound + Revocation).
+ */
+export const ACADEMIC_CREDENTIAL_ABI = [
+  {
+    type: "function",
+    name: "ownerOf",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [{ name: "", type: "address" }]
+  },
+  {
+    type: "function",
+    name: "locked",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [{ name: "", type: "bool" }]
+  },
+  {
+    type: "function",
+    name: "isRevoked",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [{ name: "", type: "bool" }]
+  },
+  {
+    type: "function",
+    name: "getCredential",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "vcHash", type: "bytes32" },
+          { name: "vcCid", type: "string" },
+          { name: "metadataCid", type: "string" },
+          { name: "issuer", type: "address" },
+          { name: "issuedAt", type: "uint64" }
+        ]
+      }
+    ]
+  },
+  {
+    type: "function",
+    name: "getRevocation",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "isRevoked", type: "bool" },
+          { name: "revokedAt", type: "uint64" },
+          { name: "reasonHash", type: "bytes32" }
+        ]
+      }
+    ]
+  },
+  {
+    type: "function",
+    name: "mintSingle",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "recipient", type: "address" },
+      { name: "vcHash", type: "bytes32" },
+      { name: "vcCid", type: "string" },
+      { name: "metadataCid", type: "string" }
+    ],
+    outputs: [{ name: "tokenId", type: "uint256" }]
+  },
+  {
+    type: "function",
+    name: "mintBatch",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "recipients", type: "address[]" },
+      { name: "vcHashes", type: "bytes32[]" },
+      { name: "vcCids", type: "string[]" },
+      { name: "metadataCids", type: "string[]" }
+    ],
+    outputs: [{ name: "startTokenId", type: "uint256" }]
+  },
+  {
+    type: "function",
+    name: "revoke",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "tokenId", type: "uint256" },
+      { name: "reasonHash", type: "bytes32" }
+    ],
+    outputs: []
+  },
+  {
+    type: "function",
+    name: "reissue",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "oldTokenId", type: "uint256" },
+      { name: "newRecipient", type: "address" },
+      { name: "newVcHash", type: "bytes32" },
+      { name: "newVcCid", type: "string" },
+      { name: "newMetadataCid", type: "string" },
+      { name: "reasonHash", type: "bytes32" }
+    ],
+    outputs: [{ name: "newTokenId", type: "uint256" }]
+  }
+] as const;
