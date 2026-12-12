@@ -13,6 +13,27 @@ export interface NetworkDeployment {
  */
 export const DEPLOYMENTS: Partial<Record<number, NetworkDeployment>> = {};
 
+export const ETHEREUM_DID_REGISTRY_ABI = [
+  {
+    type: "function",
+    name: "identityOwner",
+    stateMutability: "view",
+    inputs: [{ name: "identity", type: "address" }],
+    outputs: [{ name: "", type: "address" }]
+  },
+  {
+    type: "function",
+    name: "validDelegate",
+    stateMutability: "view",
+    inputs: [
+      { name: "identity", type: "address" },
+      { name: "delegateType", type: "bytes32" },
+      { name: "delegate", type: "address" }
+    ],
+    outputs: [{ name: "", type: "bool" }]
+  }
+] as const;
+
 /**
  * Minimal typed ABI for `IssuerRegistry` (consumed by viem in pinning-service, ssi-core, web-portal).
  */
