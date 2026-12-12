@@ -1,0 +1,176 @@
+# Báo cáo Tiến độ Theo Tuần — Dự án ED-Blockchain
+
+> **Đề tài:** Hệ thống Xác thực Danh tính và Bằng cấp trên Blockchain (*Digital Identity & Academic Credentials*)
+> **Nhóm thực hiện:** 3 thành viên (**TV1**: Smart Contracts & Benchmark · **TV2**: SSI, Crypto & Pinning Service · **TV3**: Web Portal & E2E)
+> **Tài liệu chính:** [README.md](./README.md) · [ADRs](./docs/architecture/adr/) · [Sequence Diagrams](./docs/architecture/diagrams/sequence-diagrams.md)
+> **Cập nhật lần cuối:** 2026-12-13
+
+---
+
+## 1. Bảng Tổng quan Tiến độ 8 Tuần
+
+| Tuần | Giai đoạn | Trạng thái | Tiến độ | Mốc bàn giao chính (Milestone) |
+| :---: | :--- | :---: | :---: | :--- |
+| **Tuần 1** | Khởi tạo Monorepo, Kiến trúc & Interface | 🟢 Hoàn thành | `100%` | Monorepo + `shared-types` v1 + `config` + 4 ADR + 3 Sequence Diagrams + CI |
+| **Tuần 2** | Xây dựng 4 lớp lõi (Core Modules) | ⚪ Chưa bắt đầu | `0%` | Smart Contracts, `storage-crypto`, `pinning-service`, IndexedDB Vault & UI khung |
+| **Tuần 3** | Test Contract, Deploy Polygon Amoy & `ssi-core` | ⚪ Chưa bắt đầu | `0%` | Coverage >90%, deploy Amoy, `did:ethr` + JWT-VC + QR Phương án B (~400B) |
+| **Tuần 4** | Tích hợp E2E & Gas Benchmark (#1) | ⚪ Chưa bắt đầu | `0%` | E2E trên Amoy, Gas Benchmark 8 cấu hình, Access Grant 24h |
+| **Tuần 5** | Audit, STRIDE (#2) & Playwright E2E | ⚪ Chưa bắt đầu | `0%` | Slither audit, STRIDE PoC, 2 luồng Playwright E2E, Latency p95 < 5s |
+| **Tuần 6** | Feature Freeze, Fix Bug & W3C Matrix (#3) | ⚪ Chưa bắt đầu | `0%` | Feature Freeze, Ma trận tuân thủ W3C VC, biểu đồ & chương kỹ thuật |
+| **Tuần 7** | Code Freeze, Báo cáo v1.0 & Demo Backup | ⚪ Chưa bắt đầu | `0%` | Code Freeze, `DEMO_SCRIPT.md`, backup dữ liệu demo, Video Demo 3–5 phút |
+| **Tuần 8** | Hiệu chỉnh, Slide & Diễn tập Bảo vệ | ⚪ Chưa bắt đầu | `0%` | Nộp báo cáo, Slide bảo vệ, diễn tập Demo 3 lần không lỗi |
+
+---
+
+## 2. Theo dõi 3 Đóng góp Học thuật (60% Trọng số)
+
+| Đóng góp | Phụ trách | Tài liệu đầu ra | Trạng thái |
+| :--- | :---: | :--- | :---: |
+| **#1. Benchmark Gas (`ERC-721` vs `ERC721A` Soulbound — 8 cấu hình, Kịch bản A & B)** | TV1 | `docs/benchmarks/gas-benchmark.md` | ⚪ Dự kiến Tuần 4 |
+| **#2. Phân tích Bề mặt Tấn công (STRIDE + PoC cho AES-256-GCM / IPFS / Access Grant 24h)** | TV2 | `docs/benchmarks/attack-surface-analysis.md` | ⚪ Dự kiến Tuần 5 |
+| **#3. Ma trận Tuân thủ Chuẩn W3C VC Data Model & `did:ethr` + Đo Độ trễ (`p95 < 5s`)** | TV2 & TV3 | `docs/benchmarks/w3c-vc-compliance.md` & `verification-latency.md` | ⚪ Dự kiến Tuần 5–6 |
+
+---
+
+## 3. Nhật ký Tiến độ Chi tiết từng Tuần
+
+### Tuần 1 — Khởi tạo Monorepo, Chốt Kiến trúc & Interface
+- **Thời gian:** 2026-12-13
+- **Trạng thái:** 🟢 **Hoàn thành (100%)**
+
+#### Công việc đã thực hiện
+- **TV1 (Monorepo, Contracts Scaffold & CI):**
+  - [x] Khởi tạo Monorepo `pnpm workspaces` (`pnpm-workspace.yaml`, `package.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.env.example`, `.gitignore`).
+  - [x] Thiết lập `packages/config` (Zod validation) tách rõ `client.ts` (có `NEXT_PUBLIC_FALLBACK_RPC_URL`) và `server.ts`.
+  - [x] Khởi tạo khung Foundry trong `packages/contracts` (`foundry.toml`, `exports/index.ts`) và workflow GitHub Actions (`.github/workflows/ci.yml`).
+- **TV2 (Schema, ADRs & Sequence Diagrams):**
+  - [x] Đóng băng `packages/shared-types` v1 (kiểu TypeScript thuần, không import từ `contracts`), bao gồm `CompactQrPresentation` (QR Phương án B ~350–500B).
+  - [x] Hoàn thiện 4 tài liệu quyết định kiến trúc: `ADR-001` (ERC721A + ERC-5192), `ADR-002` (Hybrid Storage + AES-256-GCM + Access Grant 24h), `ADR-003` (`did:ethr` key rotation vs re-issuance, `did:key` chỉ dùng cho unit test), `ADR-004` (IndexedDB Vault EIP-712 + HKDF).
+  - [x] Hoàn thiện 3 Sequence Diagrams trong `docs/architecture/diagrams/sequence-diagrams.md`.
+  - [x] Khởi tạo khung `packages/storage-crypto`, `packages/ssi-core` và `apps/pinning-service` (Fastify).
+- **TV3 (Web Portal Scaffold):**
+  - [x] Khởi tạo Next.js App Router trong `apps/web-portal` với 3 route groups độc lập: `(issuer)`, `(holder)`, `(verifier)`.
+  - [x] Cập nhật [README.md](./README.md) đầy đủ kiến trúc, luồng nghiệp vụ và hướng dẫn Quick Start.
+
+#### Minh chứng & Kiểm thử Tuần 1
+- `corepack pnpm install`: Cài đặt thành công 8 workspace projects.
+- `corepack pnpm -r --if-present typecheck`: **7/7 packages pass (0 lỗi)**.
+- `corepack pnpm exec eslint .`: **Pass (0 lỗi, 0 cảnh báo)**.
+- Đã push 5 commit chuẩn Conventional Commits (`90bc7b7` → `247a7a6`) lên nhánh `main`.
+
+#### Rủi ro / Ghi chú cần xử lý ở Tuần 2
+- **Foundry (`forge` / `anvil`)** chưa cài đặt trên máy dev hiện tại → TV1 cần cài `foundryup` trước khi bắt đầu code Solidity ở Tuần 2.
+- Chạy `corepack enable` (hoặc dùng `corepack pnpm`) để đồng bộ lệnh `pnpm` trên Windows.
+
+---
+
+### Tuần 2 — Xây dựng 4 Lớp Lõi (Core Modules)
+- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Mục tiêu:** Hoàn thiện code lõi của Smart Contracts, `storage-crypto`, `pinning-service`, và IndexedDB Vault + khung UI chạy được ở local (Anvil).
+
+#### Checklist phân công
+- **TV1:**
+  - [ ] Viết `IssuerRegistry.sol` (`registerIssuer`, `deactivateIssuer`, `isActiveIssuer`, ánh xạ `address ↔ did:ethr`).
+  - [ ] Viết `AcademicCredential.sol` (`ERC721A` + `AccessControl` + `ERC-5192` Soulbound + `revoke` không burn + `reissue` nguyên tử + `vcHash` + `vcCid`).
+  - [ ] Script tự động export ABI & địa chỉ ra `packages/contracts/exports/`.
+- **TV2:**
+  - [ ] Hoàn thiện `packages/storage-crypto` (AES-256-GCM Web Crypto API, sinh khóa/IV ngẫu nhiên, encode/decode `#k=...`, IPFS client).
+  - [ ] Hoàn thiện `apps/pinning-service`: `POST /pin/metadata`, `POST /pin/encrypted-pdf` (verify chữ ký Issuer + giới hạn 5MB), `POST /grants` (TTL ≤ 24h), `GET /grants/:grantId/file` (không giữ khóa AES).
+- **TV3:**
+  - [ ] Xây dựng `SSIVault` trên IndexedDB (EIP-712 + HKDF-SHA256 + Export/Import `.vault.json`).
+  - [ ] Dựng giao diện hoàn chỉnh cho `(issuer)`, `(holder)`, `(verifier)` chạy với Anvil local.
+
+- **Vấn đề phát sinh & Xử lý:** *(Cập nhật cuối Tuần 2)*
+
+---
+
+### Tuần 3 — Test Smart Contract, Deploy Polygon Amoy & Lớp W3C DID/VC
+- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Mục tiêu (Integration Checkpoint #1):** Trường cấp được bằng lên Polygon Amoy và Sinh viên mở ví `(holder)` giải mã xem được PDF.
+
+#### Checklist phân công
+- **TV1:**
+  - [ ] Unit/Fuzz test Foundry đạt **> 90% coverage** (bao gồm kiểm tra `_beforeTokenTransfers` chặn transfer/burn và `locked(tokenId)` revert khi chưa mint).
+  - [ ] Deploy `EthereumDIDRegistry`, `IssuerRegistry`, `AcademicCredential` lên **Polygon Amoy** và verify trên PolygonScan Amoy.
+- **TV2:**
+  - [ ] Tích hợp `did:ethr` resolver trỏ tới Amoy `EthereumDIDRegistry` (`did:key` chỉ dùng trong unit test).
+  - [ ] Hoàn thiện `issueCredentialVC` (JWT-VC), `createCompactQrPresentation` (~350–500B), và `verifyPresentation4Steps` (kèm đo thời gian từng bước).
+- **TV3:**
+  - [ ] Kết nối `(issuer)` và `(holder)` với Polygon Amoy + `pinning-service` + `ssi-core`.
+
+- **Vấn đề phát sinh & Xử lý:** *(Cập nhật cuối Tuần 3)*
+
+---
+
+### Tuần 4 — Tích hợp End-to-End & Đóng góp Học thuật #1 (Gas Benchmark)
+- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Mục tiêu (Integration Checkpoint #2):** Luồng Issuer → Holder → Verifier → Revoke chạy thông End-to-End trên Polygon Amoy.
+
+#### Checklist phân công
+- **TV1:**
+  - [ ] Viết contract đối chứng `AcademicCredentialERC721.sol` và chạy **Gas Benchmark 8 cấu hình** (`N = 1, 10, 50, 100` × Kịch bản A & B).
+  - [ ] Xuất báo cáo số liệu & CSV vào `docs/benchmarks/gas-benchmark.md`.
+- **TV2:**
+  - [ ] Hoàn thiện luồng Access Grant 24h + bộ test kiểm thử hết hạn, sửa chữ ký và sửa ciphertext (GCM AuthTag).
+- **TV3:**
+  - [ ] Hoàn thiện `(verifier)` (quét QR / mở link không cần ví, hiển thị 4 bước kiểm tra + giải mã PDF cục bộ qua `#k=...`).
+
+- **Vấn đề phát sinh & Xử lý:** *(Cập nhật cuối Tuần 4)*
+
+---
+
+### Tuần 5 — Audit Bảo mật, STRIDE (#2) & Playwright E2E
+- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Mục tiêu:** CI xanh 100%, p95 thời gian xác minh trên Amoy `< 5 giây`, hoàn thành Đóng góp #2.
+
+#### Checklist phân công
+- **TV1:**
+  - [ ] Chạy **Slither** static audit, xử lý hết lỗi High/Medium, lưu báo cáo vào `docs/benchmarks/security-audit.md`.
+  - [ ] Đảm bảo GitHub Actions CI chạy xanh toàn bộ (`lint`, `typecheck`, `forge test`, `test:e2e`).
+- **TV2:**
+  - [ ] Hoàn thiện phân tích **STRIDE** và các test PoC tấn công vào `docs/benchmarks/attack-surface-analysis.md`.
+- **TV3:**
+  - [ ] Viết **2 luồng Playwright E2E cốt lõi** (1: Batch Mint → Verify → Revoke → Verify fail; 2: Reissue) chạy trên Anvil + mock EIP-1193.
+  - [ ] Đo độ trễ xác minh **30 lần trên cùng 1 `tokenId`** trên Polygon Amoy (ghi rõ cold/warm cache, p50, p95, max) vào `docs/benchmarks/verification-latency.md`.
+
+- **Vấn đề phát sinh & Xử lý:** *(Cập nhật cuối Tuần 5)*
+
+---
+
+### Tuần 6 — Feature Freeze, Sửa Bug & Đóng góp Học thuật #3 (W3C VC Compliance)
+- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Mục tiêu:** **Feature Freeze** (không thêm tính năng mới, tập trung fix bug E2E) và hoàn tất số liệu Đóng góp #3.
+
+#### Checklist phân công
+- **TV1:** Fix bug contract/CI (nếu có); vẽ biểu đồ Gas Benchmark & viết Chương Smart Contract trong `report/`.
+- **TV2:** Hoàn thiện **Ma trận tuân thủ chuẩn W3C VC Data Model & DID Core** (`docs/benchmarks/w3c-vc-compliance.md`) & viết Chương SSI + Bảo mật.
+- **TV3:** Fix bug UI/E2E, tối ưu trải nghiệm quét QR trên điện thoại & viết Chương Triển khai + Đo đạc độ trễ.
+
+---
+
+### Tuần 7 — Code Freeze, Báo cáo v1.0, Demo Script & Backup Dữ liệu
+- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Mục tiêu:** **Code Freeze thực sự**, hoàn thành bản nháp báo cáo v1.0 và kịch bản dự phòng bảo vệ.
+
+#### Checklist chung
+- [ ] Rà soát chéo đảm bảo nhất quán tuyệt đối giữa Code ↔ ADRs ↔ Benchmarks ↔ Báo cáo `report/`.
+- [ ] Viết `docs/DEMO_SCRIPT.md` (timeline từng phút + phương án chuyển sang video dự phòng nếu Amoy/IPFS nghẽn).
+- [ ] Export bộ dữ liệu demo dự phòng (encrypted PDF, metadata JSON, CID, `tokenId` Amoy) ra cục bộ.
+- [ ] Quay **Video Demo End-to-End (3–5 phút)** trên Polygon Amoy.
+
+---
+
+### Tuần 8 — Hiệu chỉnh, Slide & Diễn tập Bảo vệ
+- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Mục tiêu:** Nộp báo cáo hoàn chỉnh và sẵn sàng bảo vệ trước hội đồng.
+
+#### Checklist chung
+- [ ] Chỉnh sửa báo cáo theo góp ý giảng viên hướng dẫn.
+- [ ] Hoàn thiện Slide bảo vệ (60% nhấn mạnh 3 đóng góp định lượng, 40% kiến trúc & demo).
+- [ ] Chạy thử Demo trực tiếp trên Polygon Amoy **3 lần liên tiếp không lỗi** & luyện bộ câu hỏi phản biện Q&A.
+
+---
+
+## Quy ước cập nhật hàng tuần
+- Cuối mỗi tuần (Chủ nhật), từng thành viên đánh dấu `[x]` các hạng mục đã hoàn thành, cập nhật cột **Tiến độ (%)** ở Mục 1 và ghi rõ **Minh chứng (commit hash / kết quả test)** cùng **Rủi ro phát sinh**.
+- Quy ước review: **Mỗi Pull Request cần ít nhất 1 approve từ thành viên khác** trước khi merge vào `main`.

@@ -2,6 +2,7 @@
 
 > **Digital Identity & Academic Credentials Verification System**
 > Báo cáo kết thúc chuyên đề Lập trình Blockchain · Nhóm 3 thành viên · Kiến trúc 4 lớp (SSI / W3C VC · ERC721A Soulbound · IPFS + AES-256-GCM · Next.js Web Portal)
+> 📊 **Theo dõi tiến độ theo tuần:** Xem [PROGRESS.md](./PROGRESS.md)
 
 ---
 
