@@ -1,0 +1,24 @@
+{
+  "name": "@ed-blockchain/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./exports": {
+      "types": "./exports/index.ts",
+      "default": "./exports/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "forge build",
+    "test": "forge test -vvv",
+    "test:gas": "forge test --match-path test/benchmarks/* --gas-report",
+    "coverage": "forge coverage",
+    "deploy:local": "forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --broadcast",
+    "deploy:amoy": "forge script script/Deploy.s.sol --rpc-url $POLYGON_AMOY_RPC_URL --broadcast --verify",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ed-blockchain/shared-types": "workspace:*"
+  }
+}
