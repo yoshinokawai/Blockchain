@@ -1,0 +1,29 @@
+{
+  "name": "ed-blockchain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Digital Identity & Academic Credentials Verification System on Blockchain (SSI + ERC721A Soulbound + IPFS AES-256-GCM)",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint .",
+    "test": "pnpm -r --if-present test",
+    "test:e2e": "playwright test --config=e2e/playwright.config.ts",
+    "contracts:build": "pnpm --filter @ed-blockchain/contracts build",
+    "contracts:test": "pnpm --filter @ed-blockchain/contracts test",
+    "contracts:gas": "pnpm --filter @ed-blockchain/contracts test:gas"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "globals": "^15.14.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0"
+  }
+}
