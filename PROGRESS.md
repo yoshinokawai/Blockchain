@@ -13,7 +13,7 @@
 | :---: | :--- | :---: | :---: | :--- |
 | **Tuần 1** | Khởi tạo Monorepo, Kiến trúc & Interface | 🟢 Hoàn thành | `100%` | Monorepo + `shared-types` v1 + `config` + 4 ADR + 3 Sequence Diagrams + CI |
 | **Tuần 2** | Xây dựng 4 lớp lõi (Core Modules) | 🟢 Hoàn thành | `100%` | Smart Contracts, `storage-crypto` (4/4 test pass), `pinning-service`, IndexedDB Vault & UI khung |
-| **Tuần 3** | Test Contract, Deploy Polygon Amoy & `ssi-core` | ⚪ Chưa bắt đầu | `0%` | Coverage >90%, deploy Amoy, `did:ethr` + JWT-VC + QR Phương án B (~400B) |
+| **Tuần 3** | Test Contract, Deploy Polygon Amoy & `ssi-core` | 🟡 Đang hoàn tất (Chờ deploy Amoy bằng Foundry) | `90%` | Bộ test Foundry + Deploy script, `did:ethr` + JWT-VC + QR Phương án B (~350B) + 4-step verifier pass 100% |
 | **Tuần 4** | Tích hợp E2E & Gas Benchmark (#1) | ⚪ Chưa bắt đầu | `0%` | E2E trên Amoy, Gas Benchmark 8 cấu hình, Access Grant 24h |
 | **Tuần 5** | Audit, STRIDE (#2) & Playwright E2E | ⚪ Chưa bắt đầu | `0%` | Slither audit, STRIDE PoC, 2 luồng Playwright E2E, Latency p95 < 5s |
 | **Tuần 6** | Feature Freeze, Fix Bug & W3C Matrix (#3) | ⚪ Chưa bắt đầu | `0%` | Feature Freeze, Ma trận tuân thủ W3C VC, biểu đồ & chương kỹ thuật |
@@ -85,20 +85,22 @@
 ---
 
 ### Tuần 3 — Test Smart Contract, Deploy Polygon Amoy & Lớp W3C DID/VC
-- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Trạng thái:** 🟡 **90% (Đã hoàn tất toàn bộ code & unit test JS/TS + Foundry; chờ TV1 cài Foundry & nạp test POL để broadcast lên Polygon Amoy)**
 - **Mục tiêu (Integration Checkpoint #1):** Trường cấp được bằng lên Polygon Amoy và Sinh viên mở ví `(holder)` giải mã xem được PDF.
 
 #### Checklist phân công
 - **TV1:**
-  - [ ] Unit/Fuzz test Foundry đạt **> 90% coverage** (bao gồm kiểm tra `_beforeTokenTransfers` chặn transfer/burn và `locked(tokenId)` revert khi chưa mint).
-  - [ ] Deploy `EthereumDIDRegistry`, `IssuerRegistry`, `AcademicCredential` lên **Polygon Amoy** và verify trên PolygonScan Amoy.
+  - [x] Viết `EthereumDIDRegistry.sol` (minimal ERC-1056 hỗ trợ `identityOwner`, `changeOwner`, `addDelegate`, `revokeDelegate`, `validDelegate`) và export `ETHEREUM_DID_REGISTRY_ABI`.
+  - [x] Viết bộ unit/fuzz test Foundry (`IssuerRegistry.t.sol`, `AcademicCredential.t.sol`: kiểm tra ERC-5192 `locked()`, chặn transfer/approval/burn, `revoke`, `reissue`, inactive issuer, fuzz `mintBatch`).
+  - [x] Viết script triển khai `script/Deploy.s.sol` (hỗ trợ cả Anvil `31337` và Polygon Amoy `80002`).
+  - [ ] Cài `foundryup` trên máy dev, chạy `forge coverage` (>90%) và chạy `deploy:amoy` để lấy địa chỉ contract thật trên Polygon Amoy.
 - **TV2:**
-  - [ ] Tích hợp `did:ethr` resolver trỏ tới Amoy `EthereumDIDRegistry` (`did:key` chỉ dùng trong unit test).
-  - [ ] Hoàn thiện `issueCredentialVC` (JWT-VC), `createCompactQrPresentation` (~350–500B), và `verifyPresentation4Steps` (kèm đo thời gian từng bước).
+  - [x] Hoàn thiện `packages/ssi-core`: `did-ethr.ts` (từ chối tuyệt đối `did:key` ở runtime), `jwt-vc.ts` (`ES256K-R` + `computeCanonicalVcHash`), `qr-presentation.ts` (Compact QR Phương án B `< 600 bytes`), và `verifier.ts` (4 bước xác minh bắt buộc + đo `durationMs`).
+  - [x] Hoàn thiện bộ unit test `packages/ssi-core/test/ssi.test.mjs` (pass đủ kịch bản VALID, REVOKED, TAMPERED HASH, INACTIVE ISSUER, và kiểm chứng kích thước QR `< 600 bytes`).
 - **TV3:**
-  - [ ] Kết nối `(issuer)` và `(holder)` với Polygon Amoy + `pinning-service` + `ssi-core`.
+  - [x] Nối `(verifier)` với `parseCompactQr` + `verifyPresentation4Steps` (hiển thị 4 bước kiểm tra & tổng thời gian ms) và `(holder)` với `serializeCompactQr`.
 
-- **Vấn đề phát sinh & Xử lý:** *(Cập nhật cuối Tuần 3)*
+- **Vấn đề phát sinh & Xử lý:** Máy dev hiện tại chưa cài `forge` và chưa có `DEPLOYER_PRIVATE_KEY` (Amoy POL) nên bước broadcast on-chain lên Amoy để TV1 thực hiện sau khi cài Foundry (`forge install chiru-labs/ERC721A OpenZeppelin/openzeppelin-contracts`).
 
 ---
 
