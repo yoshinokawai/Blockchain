@@ -1,0 +1,28 @@
+{
+  "name": "@ed-blockchain/web-portal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ed-blockchain/config": "workspace:*",
+    "@ed-blockchain/contracts": "workspace:*",
+    "@ed-blockchain/shared-types": "workspace:*",
+    "@ed-blockchain/ssi-core": "workspace:*",
+    "@ed-blockchain/storage-crypto": "workspace:*",
+    "next": "^15.1.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "viem": "^2.22.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
+}

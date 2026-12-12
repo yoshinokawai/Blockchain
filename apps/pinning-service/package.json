@@ -1,0 +1,22 @@
+{
+  "name": "@ed-blockchain/pinning-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ed-blockchain/config": "workspace:*",
+    "@ed-blockchain/contracts": "workspace:*",
+    "@ed-blockchain/shared-types": "workspace:*",
+    "fastify": "^5.2.1",
+    "@fastify/cors": "^10.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "tsx": "^4.19.2"
+  }
+}
