@@ -23,6 +23,9 @@ importers:
       typescript-eslint:
         specifier: ^8.20.0
         version: 8.75.0(eslint@9.39.5)(typescript@5.9.3)
+      viem:
+        specifier: ^2.22.15
+        version: 2.58.13(typescript@5.9.3)(zod@3.25.76)
 
   apps/pinning-service:
     dependencies:

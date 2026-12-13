@@ -21,6 +21,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm --filter @ed-blockchain/storage-crypto test
+      - run: pnpm --filter @ed-blockchain/ssi-core test
+      - run: pnpm --filter @ed-blockchain/pinning-service test
+      - run: pnpm test:security
+      - run: pnpm bench:latency
 
   contracts-test:
     runs-on: ubuntu-latest

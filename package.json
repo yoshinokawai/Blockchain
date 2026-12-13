@@ -14,6 +14,8 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "eslint .",
     "test": "pnpm -r --if-present test",
+    "test:security": "node --test e2e/security-poc.test.mjs",
+    "bench:latency": "node e2e/measure-latency.mjs",
     "test:e2e": "playwright test --config=e2e/playwright.config.ts",
     "contracts:build": "pnpm --filter @ed-blockchain/contracts build",
     "contracts:test": "pnpm --filter @ed-blockchain/contracts test",
@@ -24,6 +26,7 @@
     "eslint": "^9.18.0",
     "globals": "^15.14.0",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.20.0"
+    "typescript-eslint": "^8.20.0",
+    "viem": "^2.22.15"
   }
 }
