@@ -148,6 +148,36 @@ export const ACADEMIC_CREDENTIAL_ABI = [
   },
   {
     type: "function",
+    name: "getVerificationSnapshot",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [
+      { name: "owner", type: "address" },
+      {
+        name: "credential",
+        type: "tuple",
+        components: [
+          { name: "vcHash", type: "bytes32" },
+          { name: "vcCid", type: "string" },
+          { name: "metadataCid", type: "string" },
+          { name: "issuer", type: "address" },
+          { name: "issuedAt", type: "uint64" }
+        ]
+      },
+      { name: "issuerActive", type: "bool" },
+      {
+        name: "revocation",
+        type: "tuple",
+        components: [
+          { name: "isRevoked", type: "bool" },
+          { name: "revokedAt", type: "uint64" },
+          { name: "reasonHash", type: "bytes32" }
+        ]
+      }
+    ]
+  },
+  {
+    type: "function",
     name: "mintSingle",
     stateMutability: "nonpayable",
     inputs: [

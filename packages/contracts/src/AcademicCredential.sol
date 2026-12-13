@@ -15,6 +15,7 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
 
     /// @dev ERC-5192 interface ID = 0xb45a3c0e
     bytes4 private constant _INTERFACE_ID_ERC5192 = 0xb45a3c0e;
+    uint256 public constant MAX_BATCH_SIZE = 100;
 
     struct CredentialOnChainData {
         bytes32 vcHash;
@@ -41,6 +42,7 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
     error SoulboundApprovalBlocked();
     error ArrayLengthMismatch();
     error EmptyBatch();
+    error BatchTooLarge(uint256 size, uint256 maxSize);
     error InvalidVcHash();
     error EmptyCid();
     error TokenDoesNotExist(uint256 tokenId);
@@ -99,7 +101,7 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
         string calldata vcCid,
         string calldata metadataCid
     ) external onlyRole(ISSUER_ROLE) onlyActiveIssuer returns (uint256 tokenId) {
-        tokenId = _issueSingle(recipient, vcHash, vcCid, metadataCid);
+        tokenId = _issueSingle(recipient, vcHash, vcCid, metadataCid, uint64(block.timestamp));
     }
 
     /// @notice Batch mint credentials to multiple distinct student wallets (Benchmark Scenario B).
@@ -111,13 +113,15 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
     ) external onlyRole(ISSUER_ROLE) onlyActiveIssuer returns (uint256 startTokenId) {
         uint256 len = recipients.length;
         if (len == 0) revert EmptyBatch();
+        if (len > MAX_BATCH_SIZE) revert BatchTooLarge(len, MAX_BATCH_SIZE);
         if (len != vcHashes.length || len != vcCids.length || len != metadataCids.length) {
             revert ArrayLengthMismatch();
         }
 
         startTokenId = _nextTokenId();
+        uint64 nowTs = uint64(block.timestamp);
         for (uint256 i = 0; i < len; ) {
-            _issueSingle(recipients[i], vcHashes[i], vcCids[i], metadataCids[i]);
+            _issueSingle(recipients[i], vcHashes[i], vcCids[i], metadataCids[i], nowTs);
             unchecked {
                 ++i;
             }
@@ -134,6 +138,7 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
     ) external onlyRole(ISSUER_ROLE) onlyActiveIssuer returns (uint256 startTokenId) {
         uint256 len = vcHashes.length;
         if (len == 0) revert EmptyBatch();
+        if (len > MAX_BATCH_SIZE) revert BatchTooLarge(len, MAX_BATCH_SIZE);
         if (recipient == address(0)) revert ZeroAddress();
         if (len != vcCids.length || len != metadataCids.length) {
             revert ArrayLengthMismatch();
@@ -182,7 +187,7 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
         bytes32 reasonHash
     ) external onlyRole(ISSUER_ROLE) onlyRole(REVOKER_ROLE) onlyActiveIssuer returns (uint256 newTokenId) {
         _revokeInternal(oldTokenId, reasonHash);
-        newTokenId = _issueSingle(newRecipient, newVcHash, newVcCid, newMetadataCid);
+        newTokenId = _issueSingle(newRecipient, newVcHash, newVcCid, newMetadataCid, uint64(block.timestamp));
         emit CredentialReissued(oldTokenId, newTokenId, newRecipient, newVcHash);
     }
 
@@ -198,6 +203,27 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
     function getRevocation(uint256 tokenId) external view returns (RevocationRecord memory) {
         if (!_exists(tokenId)) revert TokenDoesNotExist(tokenId);
         return _revocations[tokenId];
+    }
+
+    /// @notice Single-RPC verification snapshot combining owner, credential data,
+    ///         issuer active status, and revocation record to minimize Amoy RPC latency.
+    function getVerificationSnapshot(
+        uint256 tokenId
+    )
+        external
+        view
+        returns (
+            address owner,
+            CredentialOnChainData memory credential,
+            bool issuerActive,
+            RevocationRecord memory revocation
+        )
+    {
+        if (!_exists(tokenId)) revert TokenDoesNotExist(tokenId);
+        owner = ownerOf(tokenId);
+        credential = _credentials[tokenId];
+        issuerActive = issuerRegistry.isActiveIssuer(credential.issuer);
+        revocation = _revocations[tokenId];
     }
 
     function isRevoked(uint256 tokenId) external view returns (bool) {
@@ -253,7 +279,8 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
         address recipient,
         bytes32 vcHash,
         string calldata vcCid,
-        string calldata metadataCid
+        string calldata metadataCid,
+        uint64 issuedAt
     ) internal returns (uint256 tokenId) {
         if (recipient == address(0)) revert ZeroAddress();
         if (vcHash == bytes32(0)) revert InvalidVcHash();
@@ -267,7 +294,7 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
             vcCid: vcCid,
             metadataCid: metadataCid,
             issuer: msg.sender,
-            issuedAt: uint64(block.timestamp)
+            issuedAt: issuedAt
         });
 
         emit Locked(tokenId);
