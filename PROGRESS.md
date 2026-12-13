@@ -17,8 +17,8 @@
 | **Tuần 4** | Tích hợp E2E & Gas Benchmark (#1) | 🟡 Đang hoàn tất (Chờ chạy `forge` điền bảng gas) | `90%` | `AcademicCredentialERC721` + `GasBenchmark.t.sol` (8 cấu hình), 6/6 test Access Grant 24h pass, Verifier PDF `#k=...` |
 | **Tuần 5** | Audit, STRIDE (#2) & Playwright E2E | 🟢 Hoàn thành (Chờ số liệu live Amoy) | `95%` | Báo cáo STRIDE + 6/6 PoC pass, Security Audit, CI full test, Latency baseline 30 lần (`p95 = 8.69ms`) |
 | **Tuần 6** | Feature Freeze, Fix Bug & W3C Matrix (#3) | 🟢 Hoàn thành | `100%` | Feature Freeze, Ma trận W3C VC/DID (#3), Đề cương Báo cáo 6 chương, `next build` & 19/19 tests xanh |
-| **Tuần 7** | Code Freeze, Báo cáo v1.0 & Demo Backup | ⚪ Chưa bắt đầu | `0%` | Code Freeze, `DEMO_SCRIPT.md`, backup dữ liệu demo, Video Demo 3–5 phút |
-| **Tuần 8** | Hiệu chỉnh, Slide & Diễn tập Bảo vệ | ⚪ Chưa bắt đầu | `0%` | Nộp báo cáo, Slide bảo vệ, diễn tập Demo 3 lần không lỗi |
+| **Tuần 7** | Code Freeze, Báo cáo v1.0 & Demo Backup | 🟢 Hoàn thành (Chờ quay video live Amoy) | `90%` | Code Freeze, `DEMO_SCRIPT.md`, `DEFENSE_QA.md` (10 câu), `SLIDE_DECK_OUTLINE.md` (14 slide) |
+| **Tuần 8** | Hiệu chỉnh, Slide & Diễn tập Bảo vệ | 🟡 Sẵn sàng diễn tập | `50%` | Đã có khung slide & bộ Q&A; nhóm hoàn thiện báo cáo Word/PDF và diễn tập 3 lần |
 
 ---
 
@@ -156,25 +156,25 @@
 ---
 
 ### Tuần 7 — Code Freeze, Báo cáo v1.0, Demo Script & Backup Dữ liệu
-- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Trạng thái:** 🟢 **90% (Đã chốt Code Freeze & hoàn thiện toàn bộ tài liệu kịch bản Demo, Q&A và khung Slide; chờ nhóm quay video demo live trên Amoy)**
 - **Mục tiêu:** **Code Freeze thực sự**, hoàn thành bản nháp báo cáo v1.0 và kịch bản dự phòng bảo vệ.
 
 #### Checklist chung
-- [ ] Rà soát chéo đảm bảo nhất quán tuyệt đối giữa Code ↔ ADRs ↔ Benchmarks ↔ Báo cáo `report/`.
-- [ ] Viết `docs/DEMO_SCRIPT.md` (timeline từng phút + phương án chuyển sang video dự phòng nếu Amoy/IPFS nghẽn).
-- [ ] Export bộ dữ liệu demo dự phòng (encrypted PDF, metadata JSON, CID, `tokenId` Amoy) ra cục bộ.
-- [ ] Quay **Video Demo End-to-End (3–5 phút)** trên Polygon Amoy.
+- [x] Rà soát chéo đảm bảo nhất quán tuyệt đối giữa Code ↔ ADRs ↔ Benchmarks ↔ Đề cương Báo cáo `report/REPORT_OUTLINE.md`.
+- [x] Viết `docs/DEMO_SCRIPT.md` (timeline từng phút + phương án chuyển sang video dự phòng nếu Amoy/IPFS nghẽn).
+- [x] Viết bộ 10 câu hỏi phản biện hội đồng (`report/DEFENSE_QA.md`) và cấu trúc 14 slide chuẩn 60/40 (`report/SLIDE_DECK_OUTLINE.md`).
+- [ ] Export bộ dữ liệu demo dự phòng (encrypted PDF, metadata JSON, CID, `tokenId` Amoy) ra `docs/demo-backup/` và quay **Video Demo End-to-End (3–5 phút)** trên Polygon Amoy.
 
 ---
 
 ### Tuần 8 — Hiệu chỉnh, Slide & Diễn tập Bảo vệ
-- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Trạng thái:** 🟡 **50% (Sẵn sàng hoàn thiện báo cáo & diễn tập)**
 - **Mục tiêu:** Nộp báo cáo hoàn chỉnh và sẵn sàng bảo vệ trước hội đồng.
 
 #### Checklist chung
-- [ ] Chỉnh sửa báo cáo theo góp ý giảng viên hướng dẫn.
-- [ ] Hoàn thiện Slide bảo vệ (60% nhấn mạnh 3 đóng góp định lượng, 40% kiến trúc & demo).
-- [ ] Chạy thử Demo trực tiếp trên Polygon Amoy **3 lần liên tiếp không lỗi** & luyện bộ câu hỏi phản biện Q&A.
+- [ ] Điền số liệu thực đo từ `forge test` (`GasBenchmark.t.sol`) và live Amoy vào `report/` và chỉnh sửa theo góp ý giảng viên hướng dẫn.
+- [ ] Xuất Slide bảo vệ từ `report/SLIDE_DECK_OUTLINE.md` (60% nhấn mạnh 3 đóng góp định lượng, 40% kiến trúc & demo).
+- [ ] Chạy thử Demo trực tiếp trên Polygon Amoy **3 lần liên tiếp không lỗi** & diễn tập theo `report/DEFENSE_QA.md`.
 
 ---
 
