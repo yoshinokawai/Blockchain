@@ -89,6 +89,17 @@ test("AccessGrantManager rejects non-owner on-chain check", async () => {
   );
 });
 
+test("AccessGrantManager rejects replayed nonce from the same holder", async () => {
+  const manager = new AccessGrantManager(86400);
+  const signed = await makeSignedGrant({ nonce: "unique-nonce-replay-test" });
+
+  await manager.createGrant(signed, async () => true);
+  await assert.rejects(
+    async () => manager.createGrant(signed, async () => true),
+    /Duplicate Access Grant nonce/
+  );
+});
+
 test("IpfsPinStore local-dev-memory mode pins and retrieves ciphertext without Pinata JWT", async () => {
   const store = new IpfsPinStore(undefined, "https://gateway.pinata.cloud/ipfs");
   const envelope = {
