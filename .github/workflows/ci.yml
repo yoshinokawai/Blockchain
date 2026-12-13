@@ -12,11 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
@@ -31,9 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
-      - name: Run Foundry tests
+      - name: Install Foundry libraries
+        working-directory: packages/contracts
+        run: forge install --no-git foundry-rs/forge-std chiru-labs/ERC721A OpenZeppelin/openzeppelin-contracts
+      - name: Run Foundry unit & fuzz tests
         working-directory: packages/contracts
         run: forge test -vvv
+      - name: Run 8-config Gas Benchmark (ERC-721 vs ERC721A)
+        working-directory: packages/contracts
+        run: forge test --match-path test/benchmarks/GasBenchmark.t.sol -vv
