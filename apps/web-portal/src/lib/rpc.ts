@@ -1,11 +1,17 @@
 import { createPublicClient, fallback, http, type PublicClient } from "viem";
 import { parseClientEnv, type ClientEnv } from "@ed-blockchain/config/client";
 
+let cachedClient: { env: ClientEnv; publicClient: PublicClient } | null = null;
+
 /**
- * Create a browser-safe `viem` public client with primary + fallback RPC transport.
+ * Create (or reuse singleton) browser-safe `viem` public client with primary + fallback RPC transport.
  * Used by `(verifier)` without requiring MetaMask or any wallet extension.
  */
 export function createPortalPublicClient(): { env: ClientEnv; publicClient: PublicClient } {
+  if (cachedClient) {
+    return cachedClient;
+  }
+
   const env = parseClientEnv({
     NEXT_PUBLIC_CHAIN_ID: process.env.NEXT_PUBLIC_CHAIN_ID,
     NEXT_PUBLIC_RPC_URL: process.env.NEXT_PUBLIC_RPC_URL,
@@ -21,8 +27,9 @@ export function createPortalPublicClient(): { env: ClientEnv; publicClient: Publ
     ? fallback([http(env.NEXT_PUBLIC_RPC_URL), http(env.NEXT_PUBLIC_FALLBACK_RPC_URL)])
     : http(env.NEXT_PUBLIC_RPC_URL);
 
-  return {
+  cachedClient = {
     env,
     publicClient: createPublicClient({ transport })
   };
+  return cachedClient;
 }

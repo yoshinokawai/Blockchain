@@ -70,8 +70,15 @@ export async function deriveVaultMasterKey(
   );
 }
 
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function openVaultDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) {
+    return dbPromise;
+  }
+  dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -80,14 +87,28 @@ function openVaultDb(): Promise<IDBDatabase> {
         store.createIndex("walletAddress", "walletAddress", { unique: false });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
   });
+  return dbPromise;
 }
 
 async function encryptJson(data: unknown, masterKey: CryptoKey) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plainBytes = new TextEncoder().encode(JSON.stringify(data));
+  const plainBytes = textEncoder.encode(JSON.stringify(data));
   const cipherBuffer = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, masterKey, plainBytes);
   return {
     ivBase64Url: toBase64Url(iv),
@@ -111,7 +132,7 @@ async function decryptJson<T>(
   ) as ArrayBuffer;
 
   const plainBuffer = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, masterKey, cipherBuffer);
-  return JSON.parse(new TextDecoder().decode(plainBuffer)) as T;
+  return JSON.parse(textDecoder.decode(plainBuffer)) as T;
 }
 
 export async function saveCredentialToVault(
@@ -172,7 +193,7 @@ export async function exportEncryptedVaultBackup(
 }
 
 /**
- * Restore credentials from an encrypted `.vault.json` backup file.
+ * Restore credentials from an encrypted `.vault.json` backup file in one atomic IndexedDB transaction.
  */
 export async function importEncryptedVaultBackup(
   backup: VaultBackupFile,
@@ -183,8 +204,27 @@ export async function importEncryptedVaultBackup(
     backup.ciphertextBase64Url,
     masterKey
   );
-  for (const record of records) {
-    await saveCredentialToVault(backup.walletAddress, record, masterKey);
-  }
+  const encryptedRows: StoredCipherRecord[] = await Promise.all(
+    records.map(async (record) => {
+      const encrypted = await encryptJson(record, masterKey);
+      return {
+        id: record.id,
+        walletAddress: backup.walletAddress.toLowerCase(),
+        ...encrypted
+      };
+    })
+  );
+
+  const db = await openVaultDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    for (const row of encryptedRows) {
+      store.put(row);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+
   return records.length;
 }
