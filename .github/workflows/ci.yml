@@ -27,12 +27,19 @@ jobs:
 
   contracts-test:
     runs-on: ubuntu-latest
+    env:
+      POLYGON_AMOY_RPC_URL: https://rpc-amoy.polygon.technology
+      POLYGONSCAN_API_KEY: ci-dummy-key
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
       - name: Install Foundry libraries
         working-directory: packages/contracts
-        run: forge install --no-git foundry-rs/forge-std chiru-labs/ERC721A OpenZeppelin/openzeppelin-contracts
+        run: |
+          mkdir -p lib
+          git clone --depth 1 https://github.com/foundry-rs/forge-std.git lib/forge-std
+          git clone --depth 1 https://github.com/chiru-labs/ERC721A.git lib/ERC721A
+          git clone --depth 1 https://github.com/OpenZeppelin/openzeppelin-contracts.git lib/openzeppelin-contracts
       - name: Run Foundry unit & fuzz tests
         working-directory: packages/contracts
         run: forge test -vvv
