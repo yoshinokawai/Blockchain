@@ -16,7 +16,7 @@
 | **Tuần 3** | Test Contract, Deploy Polygon Amoy & `ssi-core` | 🟡 Đang hoàn tất (Chờ deploy Amoy bằng Foundry) | `90%` | Bộ test Foundry + Deploy script, `did:ethr` + JWT-VC + QR Phương án B (~350B) + 4-step verifier pass 100% |
 | **Tuần 4** | Tích hợp E2E & Gas Benchmark (#1) | 🟡 Đang hoàn tất (Chờ chạy `forge` điền bảng gas) | `90%` | `AcademicCredentialERC721` + `GasBenchmark.t.sol` (8 cấu hình), 6/6 test Access Grant 24h pass, Verifier PDF `#k=...` |
 | **Tuần 5** | Audit, STRIDE (#2) & Playwright E2E | 🟢 Hoàn thành (Chờ số liệu live Amoy) | `95%` | Báo cáo STRIDE + 6/6 PoC pass, Security Audit, CI full test, Latency baseline 30 lần (`p95 = 8.69ms`) |
-| **Tuần 6** | Feature Freeze, Fix Bug & W3C Matrix (#3) | ⚪ Chưa bắt đầu | `0%` | Feature Freeze, Ma trận tuân thủ W3C VC, biểu đồ & chương kỹ thuật |
+| **Tuần 6** | Feature Freeze, Fix Bug & W3C Matrix (#3) | 🟢 Hoàn thành | `100%` | Feature Freeze, Ma trận W3C VC/DID (#3), Đề cương Báo cáo 6 chương, `next build` & 19/19 tests xanh |
 | **Tuần 7** | Code Freeze, Báo cáo v1.0 & Demo Backup | ⚪ Chưa bắt đầu | `0%` | Code Freeze, `DEMO_SCRIPT.md`, backup dữ liệu demo, Video Demo 3–5 phút |
 | **Tuần 8** | Hiệu chỉnh, Slide & Diễn tập Bảo vệ | ⚪ Chưa bắt đầu | `0%` | Nộp báo cáo, Slide bảo vệ, diễn tập Demo 3 lần không lỗi |
 
@@ -28,7 +28,7 @@
 | :--- | :---: | :--- | :---: |
 | **#1. Benchmark Gas (`ERC-721` vs `ERC721A` Soulbound — 8 cấu hình, Kịch bản A & B)** | TV1 | `docs/benchmarks/gas-benchmark.md` | 🟡 Đã có contract & harness (chờ chạy `forge`) |
 | **#2. Phân tích Bề mặt Tấn công (STRIDE + PoC cho AES-256-GCM / IPFS / Access Grant 24h)** | TV2 | `docs/benchmarks/attack-surface-analysis.md` | 🟢 Hoàn thành (6/6 PoC pass) |
-| **#3. Ma trận Tuân thủ Chuẩn W3C VC Data Model & `did:ethr` + Đo Độ trễ (`p95 < 5s`)** | TV2 & TV3 | `docs/benchmarks/w3c-vc-compliance.md` & `verification-latency.md` | ⚪ Dự kiến Tuần 5–6 |
+| **#3. Ma trận Tuân thủ Chuẩn W3C VC Data Model & `did:ethr` + Đo Độ trễ (`p95 < 5s`)** | TV2 & TV3 | `docs/benchmarks/w3c-vc-compliance.md` & `verification-latency.md` | 🟢 Hoàn thành (chờ bổ sung cột live Amoy) |
 
 ---
 
@@ -141,13 +141,17 @@
 ---
 
 ### Tuần 6 — Feature Freeze, Sửa Bug & Đóng góp Học thuật #3 (W3C VC Compliance)
-- **Trạng thái:** ⚪ Chưa bắt đầu
-- **Mục tiêu:** **Feature Freeze** (không thêm tính năng mới, tập trung fix bug E2E) và hoàn tất số liệu Đóng góp #3.
+- **Trạng thái:** 🟢 **Hoàn thành (100% — Đã kích hoạt Feature Freeze)**
+- **Mục tiêu:** **Feature Freeze** (không thêm tính năng mới, tập trung fix bug) và hoàn tất số liệu Đóng góp #3.
 
 #### Checklist phân công
-- **TV1:** Fix bug contract/CI (nếu có); vẽ biểu đồ Gas Benchmark & viết Chương Smart Contract trong `report/`.
-- **TV2:** Hoàn thiện **Ma trận tuân thủ chuẩn W3C VC Data Model & DID Core** (`docs/benchmarks/w3c-vc-compliance.md`) & viết Chương SSI + Bảo mật.
-- **TV3:** Fix bug UI/E2E, tối ưu trải nghiệm quét QR trên điện thoại & viết Chương Triển khai + Đo đạc độ trễ.
+- **TV1:**
+  - [x] Rà soát CI & đóng băng giao diện Smart Contracts; chuẩn bị cấu trúc Chương 3 & Chương 4.1 trong `report/REPORT_OUTLINE.md`.
+- **TV2:**
+  - [x] Hoàn thiện **Đóng góp Học thuật #3**: Ma trận tuân thủ chuẩn W3C VC Data Model & W3C DID Core (`docs/benchmarks/w3c-vc-compliance.md` — đạt 11/12 tiêu chí `MUST` đầy đủ, 91.7%, kèm dẫn chứng mã nguồn trực tiếp).
+- **TV3:**
+  - [x] Chạy kiểm chứng **Feature Freeze**: `next build` production cho `apps/web-portal`, 19/19 tests (unit + STRIDE PoC), latency benchmark 30 lượt và `eslint` đều xanh.
+  - [x] Hoàn thiện đề cương báo cáo 6 chương chuẩn học thuật tại `report/REPORT_OUTLINE.md`.
 
 ---
 
