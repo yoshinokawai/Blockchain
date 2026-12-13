@@ -37,9 +37,9 @@ jobs:
         working-directory: packages/contracts
         run: |
           mkdir -p lib
-          git clone --depth 1 https://github.com/foundry-rs/forge-std.git lib/forge-std
-          git clone --depth 1 https://github.com/chiru-labs/ERC721A.git lib/ERC721A
-          git clone --depth 1 https://github.com/OpenZeppelin/openzeppelin-contracts.git lib/openzeppelin-contracts
+          git clone --depth 1 --branch v1.9.6 https://github.com/foundry-rs/forge-std.git lib/forge-std
+          git clone --depth 1 --branch v4.3.0 https://github.com/chiru-labs/ERC721A.git lib/ERC721A
+          git clone --depth 1 --branch v5.1.0 https://github.com/OpenZeppelin/openzeppelin-contracts.git lib/openzeppelin-contracts
       - name: Run Foundry unit & fuzz tests
         working-directory: packages/contracts
         run: forge test -vvv
