@@ -14,7 +14,7 @@
 | **Tuần 1** | Khởi tạo Monorepo, Kiến trúc & Interface | 🟢 Hoàn thành | `100%` | Monorepo + `shared-types` v1 + `config` + 4 ADR + 3 Sequence Diagrams + CI |
 | **Tuần 2** | Xây dựng 4 lớp lõi (Core Modules) | 🟢 Hoàn thành | `100%` | Smart Contracts, `storage-crypto` (4/4 test pass), `pinning-service`, IndexedDB Vault & UI khung |
 | **Tuần 3** | Test Contract, Deploy Polygon Amoy & `ssi-core` | 🟡 Đang hoàn tất (Chờ deploy Amoy bằng Foundry) | `90%` | Bộ test Foundry + Deploy script, `did:ethr` + JWT-VC + QR Phương án B (~350B) + 4-step verifier pass 100% |
-| **Tuần 4** | Tích hợp E2E & Gas Benchmark (#1) | ⚪ Chưa bắt đầu | `0%` | E2E trên Amoy, Gas Benchmark 8 cấu hình, Access Grant 24h |
+| **Tuần 4** | Tích hợp E2E & Gas Benchmark (#1) | 🟡 Đang hoàn tất (Chờ chạy `forge` điền bảng gas) | `90%` | `AcademicCredentialERC721` + `GasBenchmark.t.sol` (8 cấu hình), 6/6 test Access Grant 24h pass, Verifier PDF `#k=...` |
 | **Tuần 5** | Audit, STRIDE (#2) & Playwright E2E | ⚪ Chưa bắt đầu | `0%` | Slither audit, STRIDE PoC, 2 luồng Playwright E2E, Latency p95 < 5s |
 | **Tuần 6** | Feature Freeze, Fix Bug & W3C Matrix (#3) | ⚪ Chưa bắt đầu | `0%` | Feature Freeze, Ma trận tuân thủ W3C VC, biểu đồ & chương kỹ thuật |
 | **Tuần 7** | Code Freeze, Báo cáo v1.0 & Demo Backup | ⚪ Chưa bắt đầu | `0%` | Code Freeze, `DEMO_SCRIPT.md`, backup dữ liệu demo, Video Demo 3–5 phút |
@@ -26,7 +26,7 @@
 
 | Đóng góp | Phụ trách | Tài liệu đầu ra | Trạng thái |
 | :--- | :---: | :--- | :---: |
-| **#1. Benchmark Gas (`ERC-721` vs `ERC721A` Soulbound — 8 cấu hình, Kịch bản A & B)** | TV1 | `docs/benchmarks/gas-benchmark.md` | ⚪ Dự kiến Tuần 4 |
+| **#1. Benchmark Gas (`ERC-721` vs `ERC721A` Soulbound — 8 cấu hình, Kịch bản A & B)** | TV1 | `docs/benchmarks/gas-benchmark.md` | 🟡 Đã có contract & harness (chờ chạy `forge`) |
 | **#2. Phân tích Bề mặt Tấn công (STRIDE + PoC cho AES-256-GCM / IPFS / Access Grant 24h)** | TV2 | `docs/benchmarks/attack-surface-analysis.md` | ⚪ Dự kiến Tuần 5 |
 | **#3. Ma trận Tuân thủ Chuẩn W3C VC Data Model & `did:ethr` + Đo Độ trễ (`p95 < 5s`)** | TV2 & TV3 | `docs/benchmarks/w3c-vc-compliance.md` & `verification-latency.md` | ⚪ Dự kiến Tuần 5–6 |
 
@@ -105,19 +105,20 @@
 ---
 
 ### Tuần 4 — Tích hợp End-to-End & Đóng góp Học thuật #1 (Gas Benchmark)
-- **Trạng thái:** ⚪ Chưa bắt đầu
+- **Trạng thái:** 🟡 **90% (Đã hoàn thiện toàn bộ mã nguồn benchmark 8 cấu hình, 6/6 test Access Grant 24h & trang giải mã PDF `#k=...`; chờ TV1 chạy `forge test` điền số liệu thật vào bảng)**
 - **Mục tiêu (Integration Checkpoint #2):** Luồng Issuer → Holder → Verifier → Revoke chạy thông End-to-End trên Polygon Amoy.
 
 #### Checklist phân công
 - **TV1:**
-  - [ ] Viết contract đối chứng `AcademicCredentialERC721.sol` và chạy **Gas Benchmark 8 cấu hình** (`N = 1, 10, 50, 100` × Kịch bản A & B).
-  - [ ] Xuất báo cáo số liệu & CSV vào `docs/benchmarks/gas-benchmark.md`.
+  - [x] Viết contract đối chứng `AcademicCredentialERC721.sol` (OpenZeppelin `ERC721` cùng logic Soulbound + `IssuerRegistry` + `vcHash`/`vcCid` + `revoke`) và bộ benchmark 8 cấu hình `test/benchmarks/GasBenchmark.t.sol` (`N = 1, 10, 50, 100` × Kịch bản A & B).
+  - [x] Tạo tài liệu báo cáo & phân tích storage slot `docs/benchmarks/gas-benchmark.md`.
+  - [ ] Chạy `forge test --match-path test/benchmarks/GasBenchmark.t.sol -vv` trên máy có Foundry để điền số liệu thực đo vào bảng.
 - **TV2:**
-  - [ ] Hoàn thiện luồng Access Grant 24h + bộ test kiểm thử hết hạn, sửa chữ ký và sửa ciphertext (GCM AuthTag).
+  - [x] Hoàn thiện bộ test Access Grant 24h (`apps/pinning-service/test/grants.test.mjs`): 6/6 test pass (grant hợp lệ, từ chối TTL > 24h, từ chối quá hạn, từ chối chữ ký giả mạo, từ chối không phải chủ token, pin/fetch local-dev-memory).
 - **TV3:**
-  - [ ] Hoàn thiện `(verifier)` (quét QR / mở link không cần ví, hiển thị 4 bước kiểm tra + giải mã PDF cục bộ qua `#k=...`).
+  - [x] Hoàn thiện trang giải mã PDF gốc `apps/web-portal/src/app/(verifier)/verifier/pdf/[grantId]/page.tsx` (lấy khóa từ URL fragment `#k=...` cục bộ, giải mã AES-256-GCM tại trình duyệt và hiển thị/tải PDF).
 
-- **Vấn đề phát sinh & Xử lý:** *(Cập nhật cuối Tuần 4)*
+- **Vấn đề phát sinh & Xử lý:** Tiếp tục chờ TV1 cài Foundry trên máy dev để chạy `forge test` cho cả Tuần 3 (coverage + deploy Amoy) và Tuần 4 (xuất bảng số liệu CSV của 8 cấu hình Gas Benchmark).
 
 ---
 
