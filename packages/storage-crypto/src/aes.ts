@@ -4,15 +4,18 @@ export const STORAGE_CRYPTO_ALGORITHM = "AES-256-GCM" as const;
 export const AES_GCM_IV_BYTE_LENGTH = 12 as const;
 export const AES_KEY_BIT_LENGTH = 256 as const;
 
+const BASE64_CHUNK_SIZE = 0x8000; // 32 KB chunks avoid O(N^2) string concat & stack overflow
+
 /**
- * Convert Uint8Array to base64url (browser & Node 20+ compatible, no Buffer required).
+ * Convert Uint8Array to base64url (browser & Node 20+ compatible, chunked for multi-MB PDFs).
  */
 export function toBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]!);
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK_SIZE) {
+    const slice = bytes.subarray(i, i + BASE64_CHUNK_SIZE);
+    chunks.push(String.fromCharCode(...slice));
   }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return btoa(chunks.join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 /**
