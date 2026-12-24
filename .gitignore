@@ -15,7 +15,9 @@ next-env.d.ts
 out/
 *.tsbuildinfo
 
-# Foundry artifacts
+# Foundry artifacts & local binaries/libs
+.foundry/
+packages/contracts/lib/
 packages/contracts/cache/
 packages/contracts/out/
 packages/contracts/broadcast/
@@ -31,5 +33,7 @@ test-results/
 .DS_Store
 Thumbs.db
 
-# Local agent skills (not part of ED-Blockchain source)
+# Local agent skills & local report/diagram exports (not pushed to GitHub)
 skills/
+*.docx
+docs/architecture/diagrams/images/
