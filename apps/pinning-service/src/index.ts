@@ -97,6 +97,40 @@ async function start(): Promise<void> {
     }
   });
 
+  app.post<{ Body: { jwt: string } }>("/pin/vc", async (request, reply) => {
+    try {
+      await assertAuthorizedIssuer(request.headers);
+      if (!request.body?.jwt || typeof request.body.jwt !== "string") {
+        return reply.code(400).send({ error: "Missing JWT-VC string" });
+      }
+      const result = await pinStore.pinJson(request.body, `ed-vc-${Date.now()}`);
+      return reply.code(201).send(result);
+    } catch (err) {
+      return reply.code(401).send({ error: err instanceof Error ? err.message : "Unauthorized" });
+    }
+  });
+
+  // Local-dev-memory gateway for public metadata & JWT-VC (never serves encrypted PDFs directly)
+  app.get<{ Params: { cid: string } }>("/ipfs/:cid", async (request, reply) => {
+    if (env.PINATA_JWT) {
+      return reply.code(404).send({ error: "Use public IPFS gateway in Pinata mode" });
+    }
+    try {
+      const data = await pinStore.fetchJson(request.params.cid);
+      if (
+        typeof data === "object" &&
+        data !== null &&
+        "algorithm" in data &&
+        (data as { algorithm?: unknown }).algorithm === "AES-256-GCM"
+      ) {
+        return reply.code(403).send({ error: "Encrypted PDF requires an active 24h Access Grant" });
+      }
+      return reply.code(200).send(data);
+    } catch (err) {
+      return reply.code(404).send({ error: err instanceof Error ? err.message : "CID not found" });
+    }
+  });
+
   app.post<{ Body: EncryptedPdfEnvelope }>("/pin/encrypted-pdf", async (request, reply) => {
     try {
       await assertAuthorizedIssuer(request.headers);
