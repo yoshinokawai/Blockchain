@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { HexAddress, PublicCredentialMetadata, VerificationResult } from "@ed-blockchain/shared-types";
 import {
   createOnChainVerifierDeps,
@@ -16,14 +16,13 @@ export function useVerifierFlow() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function verifyCredential(e: React.FormEvent) {
-    e.preventDefault();
+  const runVerification = useCallback(async (rawPayload: string) => {
     setErrorMsg(null);
     setResult(null);
     setLoading(true);
 
     try {
-      const qr = parseCompactQr(qrInput);
+      const qr = parseCompactQr(rawPayload);
       const { env, publicClient } = createPortalPublicClient();
 
       if (!env.NEXT_PUBLIC_ISSUER_REGISTRY_ADDRESS || !env.NEXT_PUBLIC_DID_REGISTRY_ADDRESS) {
@@ -56,7 +55,22 @@ export function useVerifierFlow() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  async function verifyCredential(e: React.FormEvent) {
+    e.preventDefault();
+    await runVerification(qrInput);
   }
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const qrParam = params.get("qr");
+    if (qrParam) {
+      setQrInput(qrParam);
+      void runVerification(qrParam);
+    }
+  }, [runVerification]);
 
   return {
     qrInput,

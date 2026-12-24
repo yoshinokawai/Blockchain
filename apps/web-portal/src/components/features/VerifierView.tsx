@@ -96,7 +96,30 @@ export function VerifierView() {
               {result.totalDurationMs} ms
             </Badge>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            {result.publicMetadata && (
+              <div className="grid gap-3 rounded-xl border border-border bg-slate-50 p-4 text-sm sm:grid-cols-2">
+                <div>
+                  <p className="text-xs text-muted-foreground">Sinh viên</p>
+                  <p className="font-semibold text-slate-900">{result.publicMetadata.studentFullName}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Trường cấp bằng</p>
+                  <p className="font-semibold text-slate-900">{result.publicMetadata.institutionName}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Văn bằng &amp; Chuyên ngành</p>
+                  <p className="font-medium text-slate-800">
+                    {result.publicMetadata.degreeTitle} — {result.publicMetadata.major}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Năm tốt nghiệp</p>
+                  <p className="font-medium text-slate-800">{result.publicMetadata.graduationYear}</p>
+                </div>
+              </div>
+            )}
+
             <ul className="divide-y divide-border rounded-xl border border-border">
               {result.steps.map((step) => (
                 <li key={step.step} className="flex items-start justify-between gap-4 p-4">

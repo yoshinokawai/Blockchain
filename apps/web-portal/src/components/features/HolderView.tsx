@@ -1,6 +1,17 @@
 "use client";
 
-import { Check, Copy, KeyRound, LockOpen, QrCode, Shield } from "lucide-react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  KeyRound,
+  LockOpen,
+  QrCode,
+  Shield
+} from "lucide-react";
 import { useHolderVault } from "@/hooks/useHolderVault";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,10 +24,14 @@ export function HolderView() {
     loading,
     recordCount,
     sampleQr,
+    qrImageDataUrl,
     qrByteLength,
+    verifyLink,
+    errorMsg,
     copied,
     unlockAndGenerateSampleQr,
-    copyQrPayload
+    copyQrPayload,
+    downloadQrPng
   } = useHolderVault();
 
   return (
@@ -39,6 +54,17 @@ export function HolderView() {
         </Badge>
       </div>
 
+      {errorMsg && (
+        <Alert variant="destructive">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <strong>Lỗi mở khóa / tạo QR:</strong> {errorMsg}
+            </div>
+          </div>
+        </Alert>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -53,7 +79,7 @@ export function HolderView() {
           <CardContent className="space-y-4">
             <Button onClick={unlockAndGenerateSampleQr} disabled={loading} size="lg" className="w-full">
               <LockOpen className="h-4 w-4" />
-              {loading ? "Đang dẫn xuất khóa HKDF-SHA256..." : "Mở khóa Vault & Tạo Mẫu QR Rút gọn"}
+              {loading ? "Đang dẫn xuất khóa HKDF-SHA256..." : "Mở khóa Vault & Tạo Mã QR Rút gọn"}
             </Button>
 
             <Alert variant="default" className="text-xs leading-relaxed">
@@ -67,7 +93,7 @@ export function HolderView() {
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-primary" />
-                Compact QR Payload (Phương án B)
+                Compact QR Code (Phương án B)
               </CardTitle>
               {qrByteLength > 0 && (
                 <Badge variant={qrByteLength < 600 ? "success" : "warning"}>
@@ -79,20 +105,52 @@ export function HolderView() {
               Chỉ chứa định vị on-chain + chữ ký Holder + nonce để điện thoại quét mượt từ xa 20–30 cm.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {sampleQr ? (
+          <CardContent className="space-y-4">
+            {sampleQr && qrImageDataUrl ? (
               <>
-                <pre className="max-h-48 overflow-auto rounded-lg border border-border bg-slate-950 p-3.5 text-xs text-slate-100">
-                  {sampleQr}
-                </pre>
-                <Button variant="outline" size="sm" onClick={copyQrPayload}>
-                  {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                  {copied ? "Đã sao chép payload!" : "Sao chép dán sang cổng Verifier"}
-                </Button>
+                <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-white p-4">
+                  <img
+                    src={qrImageDataUrl}
+                    alt="Compact QR Presentation Code"
+                    width={240}
+                    height={240}
+                    className="h-60 w-60 rounded-md"
+                  />
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Token #1 · Chữ ký ECDSA Holder đã xác thực
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={copyQrPayload}>
+                    {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                    {copied ? "Đã sao chép JSON!" : "Sao chép JSON"}
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={downloadQrPng}>
+                    <Download className="h-4 w-4" />
+                    Tải ảnh QR (.png)
+                  </Button>
+                  <Link
+                    href={verifyLink}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Xác minh ngay ở Verifier
+                  </Link>
+                </div>
+
+                <details className="rounded-lg border border-border bg-slate-50 p-2.5 text-xs">
+                  <summary className="cursor-pointer font-medium text-slate-700">
+                    Xem chuỗi JSON payload ({qrByteLength} bytes)
+                  </summary>
+                  <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-slate-950 p-3 text-xs text-slate-100">
+                    {sampleQr}
+                  </pre>
+                </details>
               </>
             ) : (
-              <div className="flex h-36 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-                Bấm nút bên trái để mở khóa Vault và sinh mẫu QR rút gọn.
+              <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
+                Bấm nút bên trái để mở khóa Vault và sinh ảnh mã QR rút gọn.
               </div>
             )}
           </CardContent>
