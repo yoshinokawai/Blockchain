@@ -38,8 +38,8 @@ contract GasBenchmarkTest is Test {
         vm.stopPrank();
     }
 
-    function test_BenchmarkAll8Configurations() public {
-        uint256[4] memory batchSizes = [uint256(1), 10, 50, 100];
+    function test_BenchmarkAllConfigurations() public {
+        uint256[5] memory batchSizes = [uint256(1), 5, 10, 50, 100];
 
         console2.log("scenario,batch_size,erc721_total_gas,erc721a_total_gas,gas_saved,pct_saved");
 
