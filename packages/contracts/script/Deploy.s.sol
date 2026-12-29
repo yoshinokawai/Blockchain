@@ -5,6 +5,7 @@ import {Script, console2} from "forge-std/Script.sol";
 import {EthereumDIDRegistry} from "../src/EthereumDIDRegistry.sol";
 import {IssuerRegistry} from "../src/IssuerRegistry.sol";
 import {AcademicCredential} from "../src/AcademicCredential.sol";
+import {SocialRecoveryAccountFactory} from "../src/account/SocialRecoveryAccountFactory.sol";
 
 /// @notice Deploy EthereumDIDRegistry, IssuerRegistry, and AcademicCredential
 ///         to Anvil Local (31337) or Polygon Amoy (80002).
@@ -23,10 +24,12 @@ contract DeployScript is Script {
             deployer,
             address(issuerRegistry)
         );
+        SocialRecoveryAccountFactory accountFactory = new SocialRecoveryAccountFactory();
 
         // Register initial universities with unique anti-forgery signature codes
         if (block.chainid == 31337) {
             bytes32 issuerRole = credential.ISSUER_ROLE();
+            bytes32 revokerRole = credential.REVOKER_ROLE();
             address[4] memory unis = [
                 deployer,
                 address(0x70997970C51812dc3A010C7d01b50e0d17dc79C8),
@@ -46,6 +49,7 @@ contract DeployScript is Script {
                 issuerRegistry.registerIssuerWithCode(unis[i], did, names[i], codes[i]);
                 if (unis[i] != deployer) {
                     credential.grantRole(issuerRole, unis[i]);
+                    credential.grantRole(revokerRole, unis[i]);
                 }
             }
         } else {
@@ -56,9 +60,10 @@ contract DeployScript is Script {
         vm.stopBroadcast();
 
         console2.log("=== ED-Blockchain Deployment Complete ===");
-        console2.log("Chain ID:            ", block.chainid);
-        console2.log("EthereumDIDRegistry: ", address(didRegistry));
-        console2.log("IssuerRegistry:      ", address(issuerRegistry));
-        console2.log("AcademicCredential:  ", address(credential));
+        console2.log("Chain ID:                     ", block.chainid);
+        console2.log("EthereumDIDRegistry:          ", address(didRegistry));
+        console2.log("IssuerRegistry:               ", address(issuerRegistry));
+        console2.log("AcademicCredential:           ", address(credential));
+        console2.log("SocialRecoveryAccountFactory: ", address(accountFactory));
     }
 }

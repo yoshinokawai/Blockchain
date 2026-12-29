@@ -47,6 +47,7 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
     error EmptyCid();
     error TokenDoesNotExist(uint256 tokenId);
     error AlreadyRevoked(uint256 tokenId);
+    error UnauthorizedRevoker(address caller, uint256 tokenId);
 
     event CredentialIssued(
         uint256 indexed tokenId,
@@ -303,6 +304,12 @@ contract AcademicCredential is ERC721A, AccessControl, IERC5192 {
 
     function _revokeInternal(uint256 tokenId, bytes32 reasonHash) internal {
         if (!_exists(tokenId)) revert TokenDoesNotExist(tokenId);
+        if (
+            msg.sender != _credentials[tokenId].issuer &&
+            !hasRole(DEFAULT_ADMIN_ROLE, msg.sender)
+        ) {
+            revert UnauthorizedRevoker(msg.sender, tokenId);
+        }
         RevocationRecord storage rec = _revocations[tokenId];
         if (rec.isRevoked) revert AlreadyRevoked(tokenId);
 

@@ -245,6 +245,13 @@ export const ACADEMIC_CREDENTIAL_ABI = [
   },
   {
     type: "function",
+    name: "REVOKER_ROLE",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "bytes32" }]
+  },
+  {
+    type: "function",
     name: "grantRole",
     stateMutability: "nonpayable",
     inputs: [
@@ -266,5 +273,105 @@ export const ACADEMIC_CREDENTIAL_ABI = [
       { name: "reasonHash", type: "bytes32" }
     ],
     outputs: [{ name: "newTokenId", type: "uint256" }]
+  }
+] as const;
+
+export const SOCIAL_RECOVERY_FACTORY_ABI = [
+  {
+    type: "function",
+    name: "createAccount",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "initialOwner", type: "address" },
+      { name: "entryPoint", type: "address" },
+      { name: "guardians", type: "address[]" },
+      { name: "threshold", type: "uint256" },
+      { name: "recoveryDelay", type: "uint256" },
+      { name: "salt", type: "bytes32" }
+    ],
+    outputs: [{ name: "account", type: "address" }]
+  },
+  {
+    type: "function",
+    name: "getAddress",
+    stateMutability: "view",
+    inputs: [
+      { name: "initialOwner", type: "address" },
+      { name: "entryPoint", type: "address" },
+      { name: "guardians", type: "address[]" },
+      { name: "threshold", type: "uint256" },
+      { name: "recoveryDelay", type: "uint256" },
+      { name: "salt", type: "bytes32" }
+    ],
+    outputs: [{ name: "", type: "address" }]
+  }
+] as const;
+
+export const SOCIAL_RECOVERY_ACCOUNT_ABI = [
+  {
+    type: "function",
+    name: "owner",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }]
+  },
+  {
+    type: "function",
+    name: "threshold",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }]
+  },
+  {
+    type: "function",
+    name: "recoveryNonce",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }]
+  },
+  {
+    type: "function",
+    name: "getGuardians",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address[]" }]
+  },
+  {
+    type: "function",
+    name: "isValidSignature",
+    stateMutability: "view",
+    inputs: [
+      { name: "hash", type: "bytes32" },
+      { name: "signature", type: "bytes" }
+    ],
+    outputs: [{ name: "magicValue", type: "bytes4" }]
+  },
+  {
+    type: "function",
+    name: "initiateRecovery",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "newOwner", type: "address" }],
+    outputs: [{ name: "recoveryId", type: "uint256" }]
+  },
+  {
+    type: "function",
+    name: "approveRecovery",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "recoveryId", type: "uint256" }],
+    outputs: []
+  },
+  {
+    type: "function",
+    name: "executeRecovery",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "recoveryId", type: "uint256" }],
+    outputs: []
+  },
+  {
+    type: "function",
+    name: "cancelRecovery",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "recoveryId", type: "uint256" }],
+    outputs: []
   }
 ] as const;
