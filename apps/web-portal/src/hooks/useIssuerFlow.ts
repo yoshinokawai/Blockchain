@@ -12,9 +12,16 @@ export interface IssuerIssuedSummary {
   readonly ciphertextChars: number;
 }
 
+export interface IssuerRecoveryResult {
+  readonly mode: "REISSUE" | "REVOKE";
+  readonly oldStudent: StudentDirectoryRecord;
+  readonly newStudent?: StudentDirectoryRecord;
+}
+
 export function useIssuerFlow() {
   const [institutions, setInstitutions] = useState<InstitutionRecord[]>([]);
   const [loadingInstitutions, setLoadingInstitutions] = useState(true);
+  const [institutionStudents, setInstitutionStudents] = useState<StudentDirectoryRecord[]>([]);
 
   // Add new university state
   const [newUniName, setNewUniName] = useState("");
@@ -35,10 +42,42 @@ export function useIssuerFlow() {
   const [issueError, setIssueError] = useState<string | null>(null);
   const [issuedSummary, setIssuedSummary] = useState<IssuerIssuedSummary | null>(null);
 
+  // Revoke / Reissue (lost wallet) state
+  const [selectedManageTokenId, setSelectedManageTokenId] = useState("");
+  const [manageSignatureCode, setManageSignatureCode] = useState("");
+  const [manageReason, setManageReason] = useState("Mất ví cá nhân — xác minh danh tính ngoài chuỗi");
+  const [isManaging, setIsManaging] = useState(false);
+  const [manageError, setManageError] = useState<string | null>(null);
+  const [recoveryResult, setRecoveryResult] = useState<IssuerRecoveryResult | null>(null);
+
   const getPinningBaseUrl = useCallback(() => {
     const { env } = createPortalPublicClient();
     return env.NEXT_PUBLIC_PINNING_SERVICE_URL.replace(/\/+$/, "");
   }, []);
+
+  const refreshStudentsForInstitution = useCallback(
+    async (instId: string) => {
+      if (!instId) return;
+      try {
+        const url = new URL(`${getPinningBaseUrl()}/directory/students`);
+        url.searchParams.set("institutionId", instId);
+        url.searchParams.set("includeRevoked", "true");
+        const res = await fetch(url.toString());
+        if (!res.ok) return;
+        const data = (await res.json()) as { students: StudentDirectoryRecord[] };
+        setInstitutionStudents(data.students);
+        const activeList = data.students.filter((s) => (s.status ?? "ACTIVE") === "ACTIVE");
+        setSelectedManageTokenId((prev) =>
+          prev && activeList.some((s) => s.tokenId === prev)
+            ? prev
+            : (activeList[0]?.tokenId ?? "")
+        );
+      } catch {
+        // Ignore transient fetch errors during refresh
+      }
+    },
+    [getPinningBaseUrl]
+  );
 
   const refreshInstitutions = useCallback(async () => {
     setLoadingInstitutions(true);
@@ -68,6 +107,12 @@ export function useIssuerFlow() {
   useEffect(() => {
     void refreshInstitutions();
   }, [refreshInstitutions]);
+
+  useEffect(() => {
+    if (selectedInstitutionId) {
+      void refreshStudentsForInstitution(selectedInstitutionId);
+    }
+  }, [selectedInstitutionId, refreshStudentsForInstitution]);
 
   async function addUniversity(e: React.FormEvent) {
     e.preventDefault();
@@ -152,6 +197,7 @@ export function useIssuerFlow() {
       setStudentName("");
       setConfirmSignatureCode("");
       await refreshInstitutions();
+      await refreshStudentsForInstitution(selectedInstitutionId);
     } catch (err) {
       setIssueError(err instanceof Error ? err.message : "Lỗi phát hành bằng cấp");
     } finally {
@@ -159,11 +205,77 @@ export function useIssuerFlow() {
     }
   }
 
+  async function runReissueOrRevoke(mode: "REISSUE" | "REVOKE") {
+    setManageError(null);
+    setRecoveryResult(null);
+
+    if (!selectedManageTokenId) {
+      setManageError("Vui lòng chọn một bằng cấp đang hiệu lực.");
+      return;
+    }
+    if (!manageSignatureCode.trim()) {
+      setManageError("Vui lòng nhập mã chữ ký của trường để xác nhận thao tác.");
+      return;
+    }
+
+    setIsManaging(true);
+    try {
+      const endpoint = mode === "REISSUE" ? "reissue" : "revoke";
+      const res = await fetch(
+        `${getPinningBaseUrl()}/directory/students/${encodeURIComponent(selectedManageTokenId)}/${endpoint}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            confirmSignatureCode: manageSignatureCode,
+            reason: manageReason.trim()
+          })
+        }
+      );
+      const body = (await res.json()) as {
+        student?: StudentDirectoryRecord;
+        oldStudent?: StudentDirectoryRecord;
+        newStudent?: StudentDirectoryRecord;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(body.error ?? `Thao tác ${endpoint} thất bại (${res.status})`);
+      }
+
+      if (mode === "REISSUE" && body.oldStudent && body.newStudent) {
+        setRecoveryResult({
+          mode: "REISSUE",
+          oldStudent: body.oldStudent,
+          newStudent: body.newStudent
+        });
+      } else if (mode === "REVOKE" && body.student) {
+        setRecoveryResult({
+          mode: "REVOKE",
+          oldStudent: body.student
+        });
+      }
+
+      setManageSignatureCode("");
+      await refreshInstitutions();
+      await refreshStudentsForInstitution(selectedInstitutionId);
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : "Không thể thực hiện thao tác on-chain");
+    } finally {
+      setIsManaging(false);
+    }
+  }
+
   const selectedInstitution = institutions.find((i) => i.id === selectedInstitutionId);
+  const activeInstitutionStudents = institutionStudents.filter(
+    (s) => (s.status ?? "ACTIVE") === "ACTIVE"
+  );
+  const revokedInstitutionStudents = institutionStudents.filter((s) => s.status === "REVOKED");
 
   return {
     institutions,
     loadingInstitutions,
+    activeInstitutionStudents,
+    revokedInstitutionStudents,
     newUniName,
     setNewUniName,
     newUniCode,
@@ -190,6 +302,16 @@ export function useIssuerFlow() {
     isIssuing,
     issueError,
     issuedSummary,
-    issueCredential
+    issueCredential,
+    selectedManageTokenId,
+    setSelectedManageTokenId,
+    manageSignatureCode,
+    setManageSignatureCode,
+    manageReason,
+    setManageReason,
+    isManaging,
+    manageError,
+    recoveryResult,
+    runReissueOrRevoke
   };
 }

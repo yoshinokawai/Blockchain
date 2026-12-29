@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   AlertTriangle,
+  Ban,
   Building2,
   CheckCircle2,
   ExternalLink,
@@ -10,6 +11,7 @@ import {
   GraduationCap,
   Lock,
   PlusCircle,
+  RefreshCw,
   ShieldAlert,
   Users
 } from "lucide-react";
@@ -25,6 +27,8 @@ export function IssuerView() {
   const {
     institutions,
     loadingInstitutions,
+    activeInstitutionStudents,
+    revokedInstitutionStudents,
     newUniName,
     setNewUniName,
     newUniCode,
@@ -51,7 +55,17 @@ export function IssuerView() {
     isIssuing,
     issueError,
     issuedSummary,
-    issueCredential
+    issueCredential,
+    selectedManageTokenId,
+    setSelectedManageTokenId,
+    manageSignatureCode,
+    setManageSignatureCode,
+    manageReason,
+    setManageReason,
+    isManaging,
+    manageError,
+    recoveryResult,
+    runReissueOrRevoke
   } = useIssuerFlow();
 
   return (
@@ -65,7 +79,7 @@ export function IssuerView() {
             <Badge variant="outline">(issuer)</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Quản lý danh sách trường có mã chữ ký bảo mật riêng on-chain, mã hóa PDF AES-256-GCM và cấp Soulbound NFT.
+            Quản lý danh sách trường, cấp bằng Soulbound NFT, thu hồi (<code>revoke</code>) và cấp lại nguyên tử khi mất ví (<code>reissue</code>).
           </p>
         </div>
         <Badge variant="default" className="w-fit">
@@ -365,6 +379,154 @@ export function IssuerView() {
           </div>
         </Alert>
       )}
+
+      {/* Section 3: Atomic Reissue (Lost Wallet) & Revoke */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <RefreshCw className="h-5 w-5 text-primary" />
+            Thu hồi (<code>revoke</code>) &amp; Cấp lại nguyên tử khi mất ví (<code>reissue</code>)
+          </CardTitle>
+          <CardDescription>
+            Khi sinh viên mất khóa ví EOA và xác minh danh tính trực tiếp với nhà trường, gọi <code>reissue()</code> để vừa thu hồi token cũ (không burn) vừa cấp token mới trong 1 giao dịch nguyên tử.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-700">
+                Chọn bằng cấp đang hiệu lực ({selectedInstitution?.name ?? "Trường đang chọn"})
+              </label>
+              <SelectDropdown
+                value={selectedManageTokenId}
+                onChange={setSelectedManageTokenId}
+                placeholder="Chọn sinh viên..."
+                options={activeInstitutionStudents.map((stu) => ({
+                  value: stu.tokenId,
+                  label: `${stu.studentId} — ${stu.fullName}`,
+                  meta: `Token #${stu.tokenId}`
+                }))}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-700">
+                Xác nhận Mã chữ ký trường
+              </label>
+              <Input
+                type="password"
+                autoComplete="off"
+                placeholder="Nhập mã chữ ký của trường..."
+                value={manageSignatureCode}
+                onChange={(e) => setManageSignatureCode(e.target.value)}
+                className="font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-700">Lý do thu hồi / cấp lại</label>
+              <Input
+                value={manageReason}
+                onChange={(e) => setManageReason(e.target.value)}
+                placeholder="VD: Mất ví cá nhân"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              disabled={isManaging || !selectedManageTokenId}
+              onClick={() => void runReissueOrRevoke("REISSUE")}
+            >
+              <RefreshCw className="h-4 w-4" />
+              {isManaging ? "Đang gửi giao dịch on-chain..." : "Cấp lại nguyên tử (reissue)"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isManaging || !selectedManageTokenId}
+              onClick={() => void runReissueOrRevoke("REVOKE")}
+              className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+            >
+              <Ban className="h-4 w-4" />
+              Thu hồi bằng (revoke — không burn)
+            </Button>
+          </div>
+
+          {manageError && (
+            <Alert variant="destructive" className="text-sm">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{manageError}</span>
+              </div>
+            </Alert>
+          )}
+
+          {recoveryResult && (
+            <Alert variant={recoveryResult.mode === "REISSUE" ? "success" : "info"}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-sm">
+                  {recoveryResult.mode === "REISSUE" && recoveryResult.newStudent ? (
+                    <>
+                      <p className="font-semibold">
+                        Cấp lại nguyên tử thành công cho {recoveryResult.newStudent.fullName} (MSSV{" "}
+                        <code>{recoveryResult.newStudent.studentId}</code>)!
+                      </p>
+                      <p className="mt-0.5 text-xs">
+                        Token cũ <code>#{recoveryResult.oldStudent.tokenId}</code> đã chuyển sang{" "}
+                        <strong>REVOKED</strong> (không burn) · Token mới{" "}
+                        <code>#{recoveryResult.newStudent.tokenId}</code> đã cấp cho ví mới{" "}
+                        <code className="font-mono">
+                          {recoveryResult.newStudent.holderAddress.slice(0, 10)}...
+                        </code>
+                        .
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-semibold">
+                        Đã thu hồi Token #{recoveryResult.oldStudent.tokenId} của{" "}
+                        {recoveryResult.oldStudent.fullName} (MSSV{" "}
+                        <code>{recoveryResult.oldStudent.studentId}</code>).
+                      </p>
+                      <p className="mt-0.5 text-xs">
+                        Mã QR cũ của token này khi kiểm tra tại Verifier sẽ lập tức hiển thị trạng
+                        thái <strong>REVOKED</strong> ở Bước 4.
+                      </p>
+                    </>
+                  )}
+                </div>
+                {recoveryResult.newStudent && (
+                  <Link
+                    href={`/holder?institution=${encodeURIComponent(recoveryResult.newStudent.institutionId)}&q=${encodeURIComponent(recoveryResult.newStudent.studentId)}`}
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-medium text-white shadow-sm hover:bg-emerald-800"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Tạo QR mới ở Holder
+                  </Link>
+                )}
+              </div>
+            </Alert>
+          )}
+
+          {revokedInstitutionStudents.length > 0 && (
+            <div className="rounded-xl border border-border bg-slate-50 p-3">
+              <p className="mb-2 text-xs font-semibold text-slate-700">
+                Lịch sử kiểm toán — Các Token đã thu hồi ({revokedInstitutionStudents.length})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {revokedInstitutionStudents.map((rev) => (
+                  <Badge key={rev.tokenId} variant="destructive" className="font-mono text-xs">
+                    Token #{rev.tokenId} · {rev.studentId} ({rev.fullName})
+                    {rev.reissuedToTokenId ? ` → #${rev.reissuedToTokenId}` : ""}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

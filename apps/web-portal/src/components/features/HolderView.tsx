@@ -5,14 +5,19 @@ import {
   AlertTriangle,
   Building2,
   Check,
+  CheckCircle2,
   Copy,
   Download,
   ExternalLink,
+  KeyRound,
   LockOpen,
   QrCode,
   Search,
   Shield,
-  UserCheck
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  Users
 } from "lucide-react";
 import { useHolderVault } from "@/hooks/useHolderVault";
 import { Alert } from "@/components/ui/alert";
@@ -43,10 +48,16 @@ export function HolderView() {
     verifyLink,
     errorMsg,
     copied,
+    recoveryBusy,
+    recoveryFeedback,
     generateQrForSelectedStudent,
+    enableSmartAccount,
+    executeSocialRecovery,
     copyQrPayload,
     downloadQrPng
   } = useHolderVault();
+
+  const isSmartAccount = selectedStudent?.walletType === "ERC4337_SMART_ACCOUNT";
 
   return (
     <div className="space-y-6">
@@ -59,7 +70,7 @@ export function HolderView() {
             <Badge variant="outline">(holder)</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Chọn trường đại học, tìm sinh viên theo họ tên hoặc MSSV (vd: 1000) để ký tạo mã QR xác thực bằng cấp.
+            Chọn trường đại học, tìm sinh viên theo họ tên hoặc MSSV (vd: 1000) để ký tạo mã QR và quản lý khôi phục ví ERC-4337.
           </p>
         </div>
         <Badge variant={unlocked ? "success" : "secondary"} className="w-fit">
@@ -73,7 +84,7 @@ export function HolderView() {
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <strong>Lỗi mở khóa / tạo QR:</strong> {errorMsg}
+              <strong>Lỗi:</strong> {errorMsg}
             </div>
           </div>
         </Alert>
@@ -158,13 +169,18 @@ export function HolderView() {
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
                               {stu.studentId}
                             </span>
                             <p className="truncate text-sm font-semibold text-slate-900">
                               {stu.fullName}
                             </p>
+                            {stu.walletType === "ERC4337_SMART_ACCOUNT" && (
+                              <Badge variant="success" className="text-[10px] px-1.5 py-0">
+                                ERC-4337
+                              </Badge>
+                            )}
                           </div>
                           <p className="mt-1 truncate text-xs text-muted-foreground">
                             {stu.major} · {stu.institutionName}
@@ -234,6 +250,9 @@ export function HolderView() {
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {qrOwnerStudent.institutionName} · Token #{qrOwnerStudent.tokenId}
+                      {qrOwnerStudent.walletType === "ERC4337_SMART_ACCOUNT"
+                        ? " · ERC-4337 Smart Account (ERC-1271)"
+                        : " · EOA Wallet"}
                     </p>
                   </div>
                 </div>
@@ -278,6 +297,122 @@ export function HolderView() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Section 3: ERC-4337 Account Abstraction + Social Recovery */}
+      {selectedStudent && (
+        <Card>
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Sparkles className="h-5 w-5 text-primary" />
+                3. Khôi phục Ví Phi tập trung — ERC-4337 Account Abstraction &amp; Social Recovery
+              </CardTitle>
+              <CardDescription>
+                Thay vì phụ thuộc nhà trường gọi <code>reissue()</code>, ví Smart Account cho phép <strong>2/3 Guardians</strong> đổi khóa chủ sở hữu on-chain trong khi <strong>giữ nguyên địa chỉ ví và Token #{selectedStudent.tokenId}</strong>.
+              </CardDescription>
+            </div>
+            <Badge variant={isSmartAccount ? "success" : "secondary"} className="w-fit">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {isSmartAccount ? "ERC-4337 Smart Account" : "Ví EOA truyền thống"}
+            </Badge>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!isSmartAccount ? (
+              <div className="flex flex-col gap-4 rounded-xl border border-dashed border-border bg-slate-50/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1 text-sm">
+                  <p className="font-semibold text-slate-900">
+                    Sinh viên {selectedStudent.fullName} (MSSV {selectedStudent.studentId}) đang dùng ví EOA
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Nâng cấp lên <code>SocialRecoveryAccount</code> (CREATE2, hỗ trợ ERC-4337 &amp; ERC-1271) kèm 3 người bảo hộ để có thể tự khôi phục khóa mà không làm mất Soulbound NFT.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  disabled={recoveryBusy}
+                  onClick={() => void enableSmartAccount()}
+                  className="shrink-0"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {recoveryBusy
+                    ? "Đang triển khai Smart Account..."
+                    : "Nâng cấp lên Smart Account (ERC-4337)"}
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid gap-3 rounded-xl border border-border bg-slate-50 p-4 text-xs sm:grid-cols-3">
+                  <div>
+                    <p className="text-muted-foreground">Địa chỉ Smart Account (Chủ Token #{selectedStudent.tokenId})</p>
+                    <p className="mt-0.5 truncate font-mono font-semibold text-slate-900">
+                      {selectedStudent.smartAccount?.accountAddress}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Khóa Owner hiện tại (ERC-1271)</p>
+                    <p className="mt-0.5 truncate font-mono font-semibold text-primary">
+                      {selectedStudent.smartAccount?.ownerAddress}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Ngưỡng đồng thuận &amp; Số lần khôi phục</p>
+                    <p className="mt-0.5 font-semibold text-emerald-700">
+                      {selectedStudent.smartAccount?.threshold}/
+                      {selectedStudent.smartAccount?.guardians.length} Guardians · Đã khôi phục{" "}
+                      {selectedStudent.smartAccount?.recoveryCount ?? 0} lần
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {selectedStudent.smartAccount?.guardians.map((g) => (
+                    <div
+                      key={g.address}
+                      className="flex items-center gap-2.5 rounded-xl border border-border bg-white p-3 text-xs"
+                    >
+                      <Users className="h-4 w-4 shrink-0 text-primary" />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900">{g.label}</p>
+                        <p className="truncate font-mono text-muted-foreground">
+                          {g.address.slice(0, 10)}...{g.address.slice(-6)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    type="button"
+                    disabled={recoveryBusy}
+                    onClick={() => void executeSocialRecovery()}
+                  >
+                    <KeyRound className="h-4 w-4" />
+                    {recoveryBusy
+                      ? "Đang gửi 3 TX Social Recovery on-chain..."
+                      : "Mô phỏng mất khóa & Khôi phục bằng 2/3 Guardians"}
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    Sau khi đổi khóa, ảnh QR cũ từ khóa bị mất sẽ báo <strong>INVALID</strong>; bấm tạo QR mới sẽ báo <strong>VALID</strong> trên đúng Token #{selectedStudent.tokenId}.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {recoveryFeedback && (
+              <Alert variant="success">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <div className="text-xs leading-relaxed">
+                    <p className="font-semibold text-sm">{recoveryFeedback.message}</p>
+                    <p className="mt-0.5">{recoveryFeedback.detail}</p>
+                  </div>
+                </div>
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

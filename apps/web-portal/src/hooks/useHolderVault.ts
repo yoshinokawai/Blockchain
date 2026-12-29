@@ -4,11 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import type {
   CompactQrPresentation,
+  HexAddress,
   InstitutionRecord,
   StudentDirectoryRecord
 } from "@ed-blockchain/shared-types";
 import { createPortalPublicClient } from "@/lib/rpc";
 import { deriveVaultMasterKey, loadCredentialsFromVault } from "@/lib/vault";
+
+export interface SocialRecoveryFeedback {
+  readonly kind: "UPGRADED" | "RECOVERED";
+  readonly message: string;
+  readonly detail: string;
+}
 
 export function useHolderVault() {
   const [institutions, setInstitutions] = useState<InstitutionRecord[]>([]);
@@ -27,10 +34,41 @@ export function useHolderVault() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // ERC-4337 Smart Account & Social Recovery state
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryFeedback, setRecoveryFeedback] = useState<SocialRecoveryFeedback | null>(null);
+
   const getPinningBaseUrl = useCallback(() => {
     const { env } = createPortalPublicClient();
     return env.NEXT_PUBLIC_PINNING_SERVICE_URL.replace(/\/+$/, "");
   }, []);
+
+  const fetchStudents = useCallback(
+    async (instId: string, query: string, preferTokenId?: string) => {
+      if (!instId) return;
+      const url = new URL(`${getPinningBaseUrl()}/directory/students`);
+      url.searchParams.set("institutionId", instId);
+      if (query.trim()) {
+        url.searchParams.set("q", query.trim());
+      }
+      const res = await fetch(url.toString());
+      if (!res.ok) {
+        throw new Error(`Không thể tải danh sách sinh viên (${res.status})`);
+      }
+      const data = (await res.json()) as { students: StudentDirectoryRecord[] };
+      setStudents(data.students);
+      setSelectedStudent((prev) => {
+        if (preferTokenId) {
+          const hit = data.students.find((s) => s.tokenId === preferTokenId);
+          if (hit) return hit;
+        }
+        return prev && data.students.some((s) => s.tokenId === prev.tokenId)
+          ? data.students.find((s) => s.tokenId === prev.tokenId) ?? prev
+          : (data.students[0] ?? null);
+      });
+    },
+    [getPinningBaseUrl]
+  );
 
   // Load universities once (and honor optional ?institution=&q= params)
   useEffect(() => {
@@ -75,36 +113,15 @@ export function useHolderVault() {
   useEffect(() => {
     if (!selectedInstitutionId) return;
     let active = true;
-    async function loadStudents() {
-      try {
-        const url = new URL(`${getPinningBaseUrl()}/directory/students`);
-        url.searchParams.set("institutionId", selectedInstitutionId);
-        if (searchQuery.trim()) {
-          url.searchParams.set("q", searchQuery.trim());
-        }
-        const res = await fetch(url.toString());
-        if (!res.ok) {
-          throw new Error(`Không thể tải danh sách sinh viên (${res.status})`);
-        }
-        const data = (await res.json()) as { students: StudentDirectoryRecord[] };
-        if (!active) return;
-        setStudents(data.students);
-        setSelectedStudent((prev) =>
-          prev && data.students.some((s) => s.tokenId === prev.tokenId)
-            ? prev
-            : (data.students[0] ?? null)
-        );
-      } catch (err) {
-        if (active) {
-          setErrorMsg(err instanceof Error ? err.message : "Lỗi tìm kiếm sinh viên");
-        }
+    fetchStudents(selectedInstitutionId, searchQuery).catch((err) => {
+      if (active) {
+        setErrorMsg(err instanceof Error ? err.message : "Lỗi tìm kiếm sinh viên");
       }
-    }
-    void loadStudents();
+    });
     return () => {
       active = false;
     };
-  }, [getPinningBaseUrl, selectedInstitutionId, searchQuery]);
+  }, [fetchStudents, selectedInstitutionId, searchQuery]);
 
   async function generateQrForSelectedStudent(targetStudent?: StudentDirectoryRecord) {
     const target = targetStudent ?? selectedStudent;
@@ -163,6 +180,71 @@ export function useHolderVault() {
     }
   }
 
+  async function enableSmartAccount() {
+    if (!selectedStudent) return;
+    setRecoveryBusy(true);
+    setErrorMsg(null);
+    setRecoveryFeedback(null);
+    try {
+      const res = await fetch(
+        `${getPinningBaseUrl()}/directory/students/${encodeURIComponent(selectedStudent.tokenId)}/enable-smart-account`,
+        { method: "POST" }
+      );
+      const body = (await res.json()) as {
+        oldStudent?: StudentDirectoryRecord;
+        newStudent?: StudentDirectoryRecord;
+        error?: string;
+      };
+      if (!res.ok || !body.newStudent) {
+        throw new Error(body.error ?? `Không thể nâng cấp Smart Account (${res.status})`);
+      }
+
+      await fetchStudents(selectedInstitutionId, searchQuery, body.newStudent.tokenId);
+      setRecoveryFeedback({
+        kind: "UPGRADED",
+        message: `Đã nâng cấp ${body.newStudent.fullName} (MSSV ${body.newStudent.studentId}) lên Ví Smart Account ERC-4337!`,
+        detail: `Địa chỉ Smart Account: ${body.newStudent.holderAddress.slice(0, 12)}... · Token #${body.newStudent.tokenId} · Đã thiết lập 3 Guardians (ngưỡng 2/3).`
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Lỗi nâng cấp Smart Account");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
+
+  async function executeSocialRecovery() {
+    if (!selectedStudent) return;
+    setRecoveryBusy(true);
+    setErrorMsg(null);
+    setRecoveryFeedback(null);
+    try {
+      const res = await fetch(
+        `${getPinningBaseUrl()}/directory/students/${encodeURIComponent(selectedStudent.tokenId)}/social-recovery`,
+        { method: "POST" }
+      );
+      const body = (await res.json()) as {
+        student?: StudentDirectoryRecord;
+        previousOwner?: HexAddress;
+        newOwner?: HexAddress;
+        error?: string;
+      };
+      if (!res.ok || !body.student) {
+        throw new Error(body.error ?? `Social Recovery thất bại (${res.status})`);
+      }
+
+      await fetchStudents(selectedInstitutionId, searchQuery, body.student.tokenId);
+      setRecoveryFeedback({
+        kind: "RECOVERED",
+        message: `Khôi phục ví bằng 2/3 Guardians thành công — GIỮ NGUYÊN Token #${body.student.tokenId} & địa chỉ ví!`,
+        detail: `Owner cũ (${body.previousOwner?.slice(0, 10)}...) đã bị vô hiệu hóa; Owner mới (${body.newOwner?.slice(0, 10)}...) đang điều khiển Smart Account (ERC-1271). QR cũ sẽ báo INVALID, bấm tạo QR mới để xác minh VALID.`
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Lỗi thực thi Social Recovery");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
+
   async function copyQrPayload() {
     if (!sampleQr) return;
     await navigator.clipboard.writeText(sampleQr);
@@ -204,7 +286,11 @@ export function useHolderVault() {
     verifyLink,
     errorMsg,
     copied,
+    recoveryBusy,
+    recoveryFeedback,
     generateQrForSelectedStudent,
+    enableSmartAccount,
+    executeSocialRecovery,
     copyQrPayload,
     downloadQrPng
   };
