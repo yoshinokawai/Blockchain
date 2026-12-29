@@ -29,27 +29,71 @@ function extractPayloadFromQrText(rawText: string): string {
   return trimmed;
 }
 
+type NativeBarcodeDetector = {
+  detect: (source: ImageBitmap) => Promise<Array<{ rawValue?: string }>>;
+};
+
+function runJsQrOnBitmap(
+  bitmap: ImageBitmap,
+  scaleFactor: number,
+  paddingPx: number
+): string | null {
+  const drawW = Math.max(1, Math.round(bitmap.width * scaleFactor));
+  const drawH = Math.max(1, Math.round(bitmap.height * scaleFactor));
+  const canvas = document.createElement("canvas");
+  canvas.width = drawW + paddingPx * 2;
+  canvas.height = drawH + paddingPx * 2;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = scaleFactor < 1;
+  ctx.drawImage(bitmap, paddingPx, paddingPx, drawW, drawH);
+
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
+    inversionAttempts: "attemptBoth"
+  });
+  return decoded?.data || null;
+}
+
 async function decodeImageFileToQrText(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
   try {
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      throw new Error("Trình duyệt không hỗ trợ Canvas 2D để giải mã ảnh QR.");
+    // 1. Prefer native browser BarcodeDetector (Chrome/Edge C++ ZXing engine) when available
+    const BarcodeDetectorCtor = (
+      globalThis as unknown as {
+        BarcodeDetector?: new (opts: { formats: string[] }) => NativeBarcodeDetector;
+      }
+    ).BarcodeDetector;
+    if (BarcodeDetectorCtor) {
+      try {
+        const detector = new BarcodeDetectorCtor({ formats: ["qr_code"] });
+        const codes = await detector.detect(bitmap);
+        const match = codes.find((c) => typeof c.rawValue === "string" && c.rawValue.length > 0);
+        if (match?.rawValue) {
+          return match.rawValue;
+        }
+      } catch {
+        // Fall through to jsQR
+      }
     }
-    ctx.drawImage(bitmap, 0, 0);
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
-      inversionAttempts: "attemptBoth"
-    });
-    if (!decoded || !decoded.data) {
-      throw new Error(
-        "Không tìm thấy mã QR hợp lệ trong ảnh đã tải lên. Hãy chọn ảnh QR rõ nét (.png / .jpg)."
-      );
+
+    // 2. Multi-scale jsQR with white quiet-zone padding (works across all browsers)
+    const attempts: ReadonlyArray<readonly [number, number]> = [
+      [1, 32],
+      [2, 48],
+      ...(bitmap.width > 1200 ? ([[0.5, 24]] as const) : [])
+    ];
+    for (const [scaleFactor, paddingPx] of attempts) {
+      const text = runJsQrOnBitmap(bitmap, scaleFactor, paddingPx);
+      if (text) return text;
     }
-    return decoded.data;
+
+    throw new Error(
+      "Không tìm thấy mã QR hợp lệ trong ảnh đã tải lên. Hãy tạo & tải lại ảnh QR mới từ trang Ví SSI Sinh viên (/holder)."
+    );
   } finally {
     bitmap.close();
   }

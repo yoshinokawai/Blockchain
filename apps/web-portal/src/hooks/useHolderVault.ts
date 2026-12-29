@@ -140,12 +140,14 @@ export function useHolderVault() {
       }
       setUnlocked(true);
 
+      // Use exact integer pixel scale (8px/module) + ISO 4-module quiet zone so every
+      // module has uniform pixel width and decodes 100% reliably in jsQR & phone scanners.
       const dataUrl = await QRCode.toDataURL(data.serialized, {
-        width: 260,
-        margin: 2,
-        errorCorrectionLevel: "M",
+        scale: 8,
+        margin: 4,
+        errorCorrectionLevel: "L",
         color: {
-          dark: "#0f172a",
+          dark: "#000000",
           light: "#ffffff"
         }
       });
