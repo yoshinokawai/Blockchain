@@ -16,11 +16,13 @@ export type DidString = `did:ethr:${string}` | `did:key:${string}`;
  */
 export interface PublicCredentialMetadata {
   readonly schemaVersion: "1.0.0";
+  readonly studentId?: string;
   readonly studentFullName: string;
   readonly degreeTitle: string;
   readonly major: string;
   readonly graduationYear: number;
   readonly institutionName: string;
+  readonly institutionCode?: string; // Unique university signature code (e.g. "bk24", "a1b1")
   readonly issuerDid: DidString;
   readonly issuedAt: string; // ISO-8601 timestamp
   readonly encryptedPdfCid: string; // IPFS CID of AES-256-GCM ciphertext
@@ -63,6 +65,7 @@ export interface AcademicCredentialVC {
   readonly issuer: {
     readonly id: DidString;
     readonly name: string;
+    readonly signatureCode?: string;
   };
   readonly issuanceDate: string; // ISO-8601
   readonly expirationDate?: string;
@@ -115,4 +118,39 @@ export interface VaultBackupFile {
   readonly ivBase64Url: string;
   readonly ciphertextBase64Url: string;
   readonly exportedAt: string;
+}
+
+/**
+ * Authorized academic institution registered on-chain in `IssuerRegistry`
+ * with a unique human-verifiable anti-forgery signature code (e.g. "bk24", "a1b1").
+ */
+export interface InstitutionRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly hasSignatureCode: boolean;
+  readonly issuerAddress: HexAddress;
+  readonly did: DidString;
+  readonly isActive: boolean;
+  readonly studentCount: number;
+}
+
+/**
+ * Directory entry linking a student (`studentId` e.g. "1000") to their university
+ * and on-chain Soulbound credential (`tokenId`) for Holder QR lookup & demo workflows.
+ */
+export interface StudentDirectoryRecord {
+  readonly tokenId: string;
+  readonly studentId: string;
+  readonly fullName: string;
+  readonly degreeTitle: string;
+  readonly major: string;
+  readonly graduationYear: number;
+  readonly institutionId: string;
+  readonly institutionName: string;
+  readonly issuerAddress: HexAddress;
+  readonly holderAddress: HexAddress;
+  readonly holderDid: DidString;
+  readonly vcCid: string;
+  readonly metadataCid: string;
+  readonly txHash?: HexBytes32;
 }

@@ -7,11 +7,48 @@ import type {
   VerificationResult,
   VerificationStepResult
 } from "@ed-blockchain/shared-types";
-import { ACADEMIC_CREDENTIAL_ABI } from "@ed-blockchain/contracts/exports";
+import { ACADEMIC_CREDENTIAL_ABI, ISSUER_REGISTRY_ABI } from "@ed-blockchain/contracts/exports";
 import type { PublicClient } from "viem";
 import { resolveEthrDidController } from "./did-ethr.js";
 import { computeCanonicalVcHash, verifyJwtVcSignature } from "./jwt-vc.js";
 import { verifyCompactQrSignature } from "./qr-presentation.js";
+
+/**
+ * Validate a university anti-forgery signature code:
+ * - 4 to 16 ASCII alphanumeric characters
+ * - At least 2 ASCII letters and at least 2 ASCII digits (e.g. "a1b1", "bk24")
+ */
+export function validateInstitutionSignatureCode(raw: string): {
+  readonly valid: boolean;
+  readonly normalized: string;
+  readonly reason?: string;
+} {
+  const normalized = raw.trim().toLowerCase();
+  if (normalized.length < 4 || normalized.length > 16) {
+    return {
+      valid: false,
+      normalized,
+      reason: "Mã chữ ký trường phải dài từ 4 đến 16 ký tự (chữ và số)."
+    };
+  }
+  if (!/^[a-z0-9]+$/.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      reason: "Mã chữ ký trường chỉ được chứa chữ cái không dấu (a-z) và chữ số (0-9)."
+    };
+  }
+  const letters = (normalized.match(/[a-z]/g) ?? []).length;
+  const digits = (normalized.match(/[0-9]/g) ?? []).length;
+  if (letters < 2 || digits < 2) {
+    return {
+      valid: false,
+      normalized,
+      reason: "Mã chữ ký trường phải có ít nhất 2 chữ cái và 2 chữ số (ví dụ: a1b1, bk24)."
+    };
+  }
+  return { valid: true, normalized };
+}
 
 export interface OnChainCredentialSnapshot {
   readonly owner: HexAddress;
@@ -36,6 +73,7 @@ export interface VerifierDependencies {
     issuerDid: `did:ethr:${string}` | `did:key:${string}`,
     issuerAddress: HexAddress
   ) => Promise<boolean>;
+  readonly fetchIssuerSignatureCode?: (issuerAddress: HexAddress) => Promise<string | undefined>;
   readonly fetchJwtVcByCid: (vcCid: string) => Promise<string>;
   readonly fetchPublicMetadataByCid: (metadataCid: string) => Promise<PublicCredentialMetadata>;
 }
@@ -51,7 +89,7 @@ export function createOnChainVerifierDeps(params: {
   readonly fetchJwtVcByCid: (vcCid: string) => Promise<string>;
   readonly fetchPublicMetadataByCid: (metadataCid: string) => Promise<PublicCredentialMetadata>;
 }): VerifierDependencies {
-  const { publicClient, didRegistryAddress } = params;
+  const { publicClient, issuerRegistryAddress, didRegistryAddress } = params;
 
   return {
     async fetchOnChainSnapshot(contractAddress, tokenId) {
@@ -89,6 +127,20 @@ export function createOnChainVerifierDeps(params: {
       return resolved.isAuthorizedSigner;
     },
 
+    async fetchIssuerSignatureCode(issuerAddress) {
+      try {
+        const code = await publicClient.readContract({
+          address: issuerRegistryAddress,
+          abi: ISSUER_REGISTRY_ABI,
+          functionName: "getIssuerSignatureCode",
+          args: [issuerAddress]
+        });
+        return code || undefined;
+      } catch {
+        return undefined;
+      }
+    },
+
     fetchJwtVcByCid: params.fetchJwtVcByCid,
     fetchPublicMetadataByCid: params.fetchPublicMetadataByCid
   };
@@ -124,24 +176,38 @@ export async function verifyPresentation4Steps(
       deps.fetchPublicMetadataByCid(snapshot.metadataCid).catch(() => undefined)
     ]);
 
-    // Verify Issuer JWT-VC signature and resolve did:ethr controller in parallel
+    // Verify Issuer JWT-VC signature, resolve did:ethr controller, and check on-chain signatureCode
     const sigAndDidStart = performance.now();
     const vcSigCheck = await verifyJwtVcSignature(jwtVc, snapshot.issuer);
     const vcPayload = vcSigCheck.payload.vc;
     const didStart = performance.now();
-    const didAuthorized = await deps.resolveIssuerDidAuthorized(vcPayload.issuer.id, snapshot.issuer);
+    const [didAuthorized, onChainSignatureCode] = await Promise.all([
+      deps.resolveIssuerDidAuthorized(vcPayload.issuer.id, snapshot.issuer),
+      deps.fetchIssuerSignatureCode
+        ? deps.fetchIssuerSignatureCode(snapshot.issuer)
+        : Promise.resolve(undefined)
+    ]);
     const didMs = performance.now() - didStart;
     const sigMs = performance.now() - sigAndDidStart - didMs;
 
-    // Step 1: IssuerRegistry active + did:ethr controller check
-    const step1Passed = snapshot.issuerActive && didAuthorized;
+    const normalizedOnChainCode = onChainSignatureCode?.trim().toLowerCase() || "";
+    const normalizedVcCode = vcPayload.issuer.signatureCode?.trim().toLowerCase() || "";
+    const signatureCodeMatched =
+      !normalizedOnChainCode || normalizedOnChainCode === normalizedVcCode;
+
+    // Step 1: IssuerRegistry active + did:ethr controller + anti-forgery signatureCode match
+    const step1Passed = snapshot.issuerActive && didAuthorized && signatureCodeMatched;
     steps.push({
       step: "ISSUER_DID_AND_REGISTRY",
       passed: step1Passed,
       durationMs: Math.round(snapshotMs + didMs),
       detail: step1Passed
-        ? `Issuer ${snapshot.issuer} active in IssuerRegistry and authorized for ${vcPayload.issuer.id}`
-        : `Issuer check failed (active=${snapshot.issuerActive}, didAuthorized=${didAuthorized})`
+        ? normalizedOnChainCode
+          ? `Trường "${vcPayload.issuer.name}" hợp lệ trên IssuerRegistry, did:ethr và khớp mã chữ ký bảo mật on-chain`
+          : `Issuer ${snapshot.issuer} active in IssuerRegistry and authorized for ${vcPayload.issuer.id}`
+        : !signatureCodeMatched
+          ? "Phát hiện giả mạo mã chữ ký trường: mã xác thực trong VC không khớp với đăng ký on-chain trên IssuerRegistry"
+          : `Issuer check failed (active=${snapshot.issuerActive}, didAuthorized=${didAuthorized})`
     });
 
     // Step 2: Signatures (JWT-VC + Compact QR)

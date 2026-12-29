@@ -9,6 +9,7 @@ import {
   parseCompactQr,
   parseEthrDid,
   serializeCompactQr,
+  validateInstitutionSignatureCode,
   verifyPresentation4Steps
 } from "../dist/index.js";
 
@@ -152,4 +153,76 @@ test("4-step verification returns VALID for active credential and REVOKED after 
   );
   assert.equal(inactiveIssuerRes.status, "INVALID");
   assert.equal(inactiveIssuerRes.steps[0].passed, false);
+});
+
+test("Anti-forgery signatureCode validation & Step 1 cross-university spoofing rejection", async () => {
+  assert.equal(validateInstitutionSignatureCode("a1b1").valid, true);
+  assert.equal(validateInstitutionSignatureCode("BK24").normalized, "bk24");
+  assert.equal(validateInstitutionSignatureCode("abcd").valid, false);
+  assert.equal(validateInstitutionSignatureCode("1234").valid, false);
+  assert.equal(validateInstitutionSignatureCode("a1b").valid, false);
+
+  const vcWithCode = {
+    ...buildSampleVc(),
+    issuer: {
+      ...buildSampleVc().issuer,
+      signatureCode: "bk24"
+    }
+  };
+  const { jwt, vcHash } = await issueJwtVc(vcWithCode, (msg) =>
+    ISSUER_ACCOUNT.signMessage({ message: msg })
+  );
+  const qr = await createCompactQrPresentation(
+    {
+      chainId: 80002,
+      contractAddress: CONTRACT_ADDR,
+      tokenId: "1",
+      holderDid: vcWithCode.credentialSubject.id,
+      nonce: "sigcode-check-1"
+    },
+    (msg) => HOLDER_ACCOUNT.signMessage({ message: msg })
+  );
+
+  const baseDeps = {
+    fetchOnChainSnapshot: async () => ({
+      owner: HOLDER_ACCOUNT.address,
+      vcHash,
+      vcCid: "bafkreivc123",
+      metadataCid: "bafkreimeta123",
+      issuer: ISSUER_ACCOUNT.address,
+      issuerActive: true,
+      revocation: { isRevoked: false, revokedAt: 0, reasonHash: "0x" + "00".repeat(32) }
+    }),
+    resolveIssuerDidAuthorized: async () => true,
+    fetchJwtVcByCid: async () => jwt,
+    fetchPublicMetadataByCid: async () => ({
+      schemaVersion: "1.0.0",
+      studentId: "1000",
+      studentFullName: "Nguyen Van A",
+      degreeTitle: "Bachelor of Engineering",
+      major: "Computer Science",
+      graduationYear: 2026,
+      institutionName: "HUST",
+      institutionCode: "bk24",
+      issuerDid: vcWithCode.issuer.id,
+      issuedAt: vcWithCode.issuanceDate,
+      encryptedPdfCid: "bafkreipdf123"
+    })
+  };
+
+  // Matching on-chain signatureCode -> VALID
+  const matched = await verifyPresentation4Steps(qr, {
+    ...baseDeps,
+    fetchIssuerSignatureCode: async () => "bk24"
+  });
+  assert.equal(matched.status, "VALID");
+  assert.equal(matched.steps[0].passed, true);
+
+  // Forged signatureCode (VC claims "bk24", on-chain issuer registered as "cn26") -> INVALID
+  const spoofed = await verifyPresentation4Steps(qr, {
+    ...baseDeps,
+    fetchIssuerSignatureCode: async () => "cn26"
+  });
+  assert.equal(spoofed.status, "INVALID");
+  assert.equal(spoofed.steps[0].passed, false);
 });
