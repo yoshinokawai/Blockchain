@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import { getNetworkConfig } from "@ed-blockchain/config";
 import { PORTAL_NAV_ROUTES } from "@/data/portalData";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,9 @@ export interface PortalShellProps {
 
 export function PortalShell({ children }: PortalShellProps) {
   const pathname = usePathname();
+  const chainId = Number(process.env.NEXT_PUBLIC_CHAIN_ID || 31337);
+  const networkLabel =
+    chainId === 80002 || chainId === 31337 ? getNetworkConfig(chainId).name : `Chain ${chainId}`;
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-slate-50 via-background to-slate-100/70">
@@ -48,7 +52,7 @@ export function PortalShell({ children }: PortalShellProps) {
 
           <Badge variant="success" className="hidden sm:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Polygon Amoy · W3C SSI
+            {networkLabel} · W3C SSI
           </Badge>
         </div>
       </header>
