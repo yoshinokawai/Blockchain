@@ -149,3 +149,61 @@ test("DirectoryManager and IpfsPinStore persist universities, students, and pins
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("DirectoryManager supports atomic reissue, revoke, and ERC-4337 Social Recovery", async () => {
+  const manager = new DirectoryManager(31337);
+  const s1 = await manager.issueStudentCredential({
+    institutionId: "uni-1",
+    confirmSignatureCode: "bk24",
+    studentId: "1000",
+    fullName: "Nguyễn Minh An",
+    major: "Khoa học Máy tính",
+    graduationYear: 2026
+  });
+
+  // 1. Atomic reissue (lost EOA wallet)
+  const reissued = await manager.reissueStudentCredential({
+    tokenId: s1.tokenId,
+    confirmSignatureCode: "bk24",
+    reason: "LOST_WALLET"
+  });
+  assert.equal(reissued.oldStudent.status, "REVOKED");
+  assert.equal(reissued.oldStudent.reissuedToTokenId, reissued.newStudent.tokenId);
+  assert.equal(reissued.newStudent.status, "ACTIVE");
+  assert.notEqual(reissued.newStudent.holderAddress, s1.holderAddress);
+
+  // 2. Upgrade to ERC-4337 Smart Account & Social Recovery keeps SAME tokenId and SAME address
+  const upgraded = await manager.enableSmartAccountForStudent({
+    tokenId: reissued.newStudent.tokenId
+  });
+  assert.equal(upgraded.newStudent.walletType, "ERC4337_SMART_ACCOUNT");
+  assert.equal(upgraded.newStudent.smartAccount?.guardians.length, 3);
+
+  const recovered = await manager.executeSocialRecoveryForStudent({
+    tokenId: upgraded.newStudent.tokenId
+  });
+  assert.equal(recovered.student.tokenId, upgraded.newStudent.tokenId);
+  assert.equal(recovered.student.holderAddress, upgraded.newStudent.holderAddress);
+  assert.notEqual(recovered.newOwner, recovered.previousOwner);
+  assert.equal(recovered.student.smartAccount?.recoveryCount, 1);
+
+  // 3. Revoke with wrong code -> rejected
+  await assert.rejects(
+    async () =>
+      manager.revokeStudentCredential({
+        tokenId: recovered.student.tokenId,
+        confirmSignatureCode: "cn26"
+      }),
+    /không chính xác/
+  );
+
+  // 4. Revoke with valid code -> REVOKED
+  const revoked = await manager.revokeStudentCredential({
+    tokenId: recovered.student.tokenId,
+    confirmSignatureCode: "bk24",
+    reason: "ACADEMIC_REVIEW"
+  });
+  assert.equal(revoked.student.status, "REVOKED");
+  assert.equal(manager.listStudents({ institutionId: "uni-1" }).length, 0);
+  assert.equal(manager.listStudents({ institutionId: "uni-1", includeRevoked: true }).length, 3);
+});

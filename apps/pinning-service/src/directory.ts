@@ -6,7 +6,8 @@ import type {
   HexAddress,
   HexBytes32,
   InstitutionRecord,
-  StudentDirectoryRecord
+  StudentDirectoryRecord,
+  StudentSmartAccountInfo
 } from "@ed-blockchain/shared-types";
 import { keccak256, toBytes } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -18,6 +19,7 @@ export interface InternalInstitution extends InstitutionRecord {
 
 export interface InternalStudentRecord extends StudentDirectoryRecord {
   readonly holderPrivateKey: HexBytes32;
+  readonly guardianPrivateKeys?: readonly HexBytes32[];
 }
 
 export interface DirectoryOnChainAdapter {
@@ -39,6 +41,43 @@ export interface DirectoryOnChainAdapter {
     readonly vcCid: string;
     readonly metadataCid: string;
     readonly txHash?: HexBytes32;
+  }>;
+  readonly revokeCredentialOnChain?: (params: {
+    readonly institution: InternalInstitution;
+    readonly tokenId: string;
+    readonly reasonHash: HexBytes32;
+  }) => Promise<{ readonly txHash: HexBytes32 }>;
+  readonly reissueCredentialOnChain?: (params: {
+    readonly institution: InternalInstitution;
+    readonly oldTokenId: string;
+    readonly newHolderAddress: HexAddress;
+    readonly newHolderDid: DidString;
+    readonly student: InternalStudentRecord;
+    readonly reasonHash: HexBytes32;
+  }) => Promise<{
+    readonly newTokenId: string;
+    readonly vcCid: string;
+    readonly metadataCid: string;
+    readonly txHash: HexBytes32;
+  }>;
+  readonly deploySocialRecoveryAccountOnChain?: (params: {
+    readonly initialOwner: HexAddress;
+    readonly guardianAddresses: readonly HexAddress[];
+    readonly guardianPrivateKeys: readonly HexBytes32[];
+    readonly threshold: number;
+    readonly recoveryDelay: number;
+    readonly salt: HexBytes32;
+  }) => Promise<{ readonly accountAddress: HexAddress; readonly txHash: HexBytes32 }>;
+  readonly executeSocialRecoveryOnChain?: (params: {
+    readonly accountAddress: HexAddress;
+    readonly newOwner: HexAddress;
+    readonly guardian1PrivateKey: HexBytes32;
+    readonly guardian2PrivateKey: HexBytes32;
+  }) => Promise<{
+    readonly recoveryId: string;
+    readonly initiateTxHash: HexBytes32;
+    readonly approveTxHash: HexBytes32;
+    readonly executeTxHash: HexBytes32;
   }>;
   readonly signCompactQr: (params: {
     readonly chainId: number;
@@ -128,11 +167,13 @@ const DEFAULT_ANVIL_UNIVERSITIES: ReadonlyArray<{
   }
 ];
 
+const GUARDIAN_LABELS = ["Gia đình (Guardian #1)", "Bạn bè (Guardian #2)", "Thiết bị dự phòng (Guardian #3)"] as const;
+
 export class DirectoryManager {
   private readonly institutionsById = new Map<string, InternalInstitution>();
   private readonly usedSignatureCodes = new Set<string>();
   private readonly students = new Map<string, InternalStudentRecord>(); // tokenId -> student
-  private readonly studentIds = new Set<string>();
+  private readonly activeStudentIds = new Set<string>();
   private readonly chainId: number;
   private readonly adapter?: DirectoryOnChainAdapter;
   private readonly persistFilePath?: string;
@@ -189,7 +230,9 @@ export class DirectoryManager {
       if (Array.isArray(parsed.students)) {
         for (const stu of parsed.students) {
           this.students.set(stu.tokenId, stu);
-          this.studentIds.add(stu.studentId);
+          if ((stu.status ?? "ACTIVE") === "ACTIVE") {
+            this.activeStudentIds.add(stu.studentId);
+          }
         }
       }
       this.nextUniNumber = parsed.nextUniNumber ?? this.institutionsById.size + 1;
@@ -232,8 +275,8 @@ export class DirectoryManager {
 
   getNextSuggestedStudentId(): string {
     let candidate = 1000;
-    for (const existing of this.studentIds) {
-      const num = Number(existing);
+    for (const s of this.students.values()) {
+      const num = Number(s.studentId);
       if (Number.isInteger(num) && num >= candidate) {
         candidate = num + 1;
       }
@@ -306,17 +349,10 @@ export class DirectoryManager {
     readonly graduationYear: number;
     readonly encryptedPdfCid?: string;
   }): Promise<StudentDirectoryRecord> {
-    const institution = this.institutionsById.get(input.institutionId.trim().toLowerCase());
-    if (!institution) {
-      throw new Error("Không tìm thấy trường đại học đã chọn.");
-    }
-
-    const normalizedConfirm = input.confirmSignatureCode.trim().toLowerCase();
-    if (normalizedConfirm !== institution.signatureCode) {
-      throw new Error(
-        "Mã chữ ký bảo mật không chính xác! Vui lòng kiểm tra lại mã chữ ký riêng của trường."
-      );
-    }
+    const institution = this.assertValidInstitutionAuth(
+      input.institutionId,
+      input.confirmSignatureCode
+    );
 
     const cleanName = input.fullName.trim();
     if (cleanName.length < 2) {
@@ -329,8 +365,8 @@ export class DirectoryManager {
     }
 
     const studentId = (input.studentId?.trim() || this.getNextSuggestedStudentId()).trim();
-    if (this.studentIds.has(studentId)) {
-      throw new Error(`Mã sinh viên "${studentId}" đã tồn tại trong hệ thống.`);
+    if (this.activeStudentIds.has(studentId)) {
+      throw new Error(`Mã sinh viên "${studentId}" đã có bằng cấp đang hiệu lực trong hệ thống.`);
     }
 
     const holderPrivateKey = keccak256(
@@ -385,25 +421,390 @@ export class DirectoryManager {
       vcCid,
       metadataCid,
       txHash,
+      status: "ACTIVE",
+      walletType: "EOA",
       holderPrivateKey
     };
 
     this.students.set(tokenId, record);
-    this.studentIds.add(studentId);
+    this.activeStudentIds.add(studentId);
     this.saveToDisk();
     return this.toPublicStudent(record);
+  }
+
+  /**
+   * Revoke an active credential on-chain without burning it (preserves audit trail).
+   */
+  async revokeStudentCredential(input: {
+    readonly tokenId: string;
+    readonly confirmSignatureCode: string;
+    readonly reason?: string;
+  }): Promise<{ readonly student: StudentDirectoryRecord; readonly txHash?: HexBytes32 }> {
+    const current = this.students.get(input.tokenId);
+    if (!current) {
+      throw new Error(`Không tìm thấy bằng cấp Token #${input.tokenId}.`);
+    }
+    if ((current.status ?? "ACTIVE") === "REVOKED") {
+      throw new Error(`Token #${input.tokenId} đã bị thu hồi trước đó.`);
+    }
+
+    const institution = this.assertValidInstitutionAuth(
+      current.institutionId,
+      input.confirmSignatureCode
+    );
+    const reasonText = input.reason?.trim() || "REVOKED_BY_ISSUER";
+    const reasonHash = keccak256(toBytes(reasonText)) as HexBytes32;
+
+    let txHash: HexBytes32 | undefined;
+    if (this.adapter?.revokeCredentialOnChain) {
+      const res = await this.adapter.revokeCredentialOnChain({
+        institution,
+        tokenId: current.tokenId,
+        reasonHash
+      });
+      txHash = res.txHash;
+    }
+
+    const updated: InternalStudentRecord = {
+      ...current,
+      status: "REVOKED",
+      revokedReason: reasonText
+    };
+    this.students.set(current.tokenId, updated);
+    this.activeStudentIds.delete(current.studentId);
+    this.saveToDisk();
+
+    return { student: this.toPublicStudent(updated), txHash };
+  }
+
+  /**
+   * Atomically revoke an old credential (lost EOA wallet) and issue a new Soulbound NFT
+   * to a fresh wallet in a single on-chain `reissue()` transaction.
+   */
+  async reissueStudentCredential(input: {
+    readonly tokenId: string;
+    readonly confirmSignatureCode: string;
+    readonly reason?: string;
+  }): Promise<{
+    readonly oldStudent: StudentDirectoryRecord;
+    readonly newStudent: StudentDirectoryRecord;
+    readonly txHash?: HexBytes32;
+  }> {
+    const oldStudent = this.students.get(input.tokenId);
+    if (!oldStudent) {
+      throw new Error(`Không tìm thấy bằng cấp Token #${input.tokenId}.`);
+    }
+    if ((oldStudent.status ?? "ACTIVE") === "REVOKED") {
+      throw new Error(`Token #${input.tokenId} đã bị thu hồi, không thể cấp lại.`);
+    }
+
+    const institution = this.assertValidInstitutionAuth(
+      oldStudent.institutionId,
+      input.confirmSignatureCode
+    );
+    const reasonText = input.reason?.trim() || "LOST_WALLET_REISSUANCE";
+    const reasonHash = keccak256(toBytes(reasonText)) as HexBytes32;
+
+    const newHolderPrivateKey = keccak256(
+      toBytes(`ed-blockchain-reissue:${oldStudent.studentId}:${oldStudent.tokenId}:${Date.now()}`)
+    ) as HexBytes32;
+    const newHolderAccount = privateKeyToAccount(newHolderPrivateKey);
+    const newHolderAddress = newHolderAccount.address as HexAddress;
+    const newHolderDid = formatLocalDid(this.chainId, newHolderAddress);
+
+    let newTokenId: string;
+    let vcCid: string;
+    let metadataCid: string;
+    let txHash: HexBytes32 | undefined;
+
+    if (this.adapter?.reissueCredentialOnChain) {
+      const res = await this.adapter.reissueCredentialOnChain({
+        institution,
+        oldTokenId: oldStudent.tokenId,
+        newHolderAddress,
+        newHolderDid,
+        student: oldStudent,
+        reasonHash
+      });
+      newTokenId = res.newTokenId;
+      vcCid = res.vcCid;
+      metadataCid = res.metadataCid;
+      txHash = res.txHash;
+    } else {
+      newTokenId = String(this.nextFallbackTokenId++);
+      vcCid = `bafklocalvc${newTokenId}`;
+      metadataCid = `bafklocalmeta${newTokenId}`;
+    }
+
+    const revokedOld: InternalStudentRecord = {
+      ...oldStudent,
+      status: "REVOKED",
+      revokedReason: reasonText,
+      reissuedToTokenId: newTokenId
+    };
+    const issuedNew: InternalStudentRecord = {
+      ...oldStudent,
+      tokenId: newTokenId,
+      holderAddress: newHolderAddress,
+      holderDid: newHolderDid,
+      vcCid,
+      metadataCid,
+      txHash,
+      status: "ACTIVE",
+      revokedReason: undefined,
+      reissuedToTokenId: undefined,
+      reissuedFromTokenId: oldStudent.tokenId,
+      walletType: "EOA",
+      smartAccount: undefined,
+      holderPrivateKey: newHolderPrivateKey,
+      guardianPrivateKeys: undefined
+    };
+
+    this.students.set(oldStudent.tokenId, revokedOld);
+    this.students.set(newTokenId, issuedNew);
+    this.activeStudentIds.add(oldStudent.studentId);
+    this.saveToDisk();
+
+    return {
+      oldStudent: this.toPublicStudent(revokedOld),
+      newStudent: this.toPublicStudent(issuedNew),
+      txHash
+    };
+  }
+
+  /**
+   * Upgrade an EOA student credential to an ERC-4337 Social Recovery Smart Account (2-of-3 guardians)
+   * by deploying `SocialRecoveryAccount` via Factory and atomically re-issuing the SBT to that Smart Account.
+   */
+  async enableSmartAccountForStudent(input: {
+    readonly tokenId: string;
+  }): Promise<{
+    readonly oldStudent: StudentDirectoryRecord;
+    readonly newStudent: StudentDirectoryRecord;
+    readonly accountTxHash?: HexBytes32;
+    readonly reissueTxHash?: HexBytes32;
+  }> {
+    const oldStudent = this.students.get(input.tokenId);
+    if (!oldStudent) {
+      throw new Error(`Không tìm thấy bằng cấp Token #${input.tokenId}.`);
+    }
+    if ((oldStudent.status ?? "ACTIVE") === "REVOKED") {
+      throw new Error(`Token #${input.tokenId} đã bị thu hồi.`);
+    }
+    if (oldStudent.walletType === "ERC4337_SMART_ACCOUNT") {
+      throw new Error(`Sinh viên ${oldStudent.fullName} đã sử dụng Ví Smart Account (ERC-4337).`);
+    }
+
+    const institution = this.institutionsById.get(oldStudent.institutionId);
+    if (!institution) {
+      throw new Error("Không tìm thấy trường phát hành gốc.");
+    }
+
+    // Generate initial Smart Account owner key + 3 guardian keys (2-of-3 threshold)
+    const ownerPrivateKey = keccak256(
+      toBytes(`ed-aa-owner:${oldStudent.studentId}:${Date.now()}`)
+    ) as HexBytes32;
+    const ownerAddress = privateKeyToAccount(ownerPrivateKey).address as HexAddress;
+
+    const guardianPrivateKeys = [0, 1, 2].map(
+      (idx) =>
+        keccak256(
+          toBytes(`ed-aa-guardian:${oldStudent.studentId}:${idx}:${Date.now()}`)
+        ) as HexBytes32
+    );
+    const guardianAddresses = guardianPrivateKeys.map(
+      (pk) => privateKeyToAccount(pk).address as HexAddress
+    );
+    const salt = keccak256(toBytes(`ed-aa-salt:${oldStudent.studentId}:${Date.now()}`)) as HexBytes32;
+
+    let accountAddress: HexAddress = ownerAddress;
+    let accountTxHash: HexBytes32 | undefined;
+
+    if (this.adapter?.deploySocialRecoveryAccountOnChain) {
+      const deployed = await this.adapter.deploySocialRecoveryAccountOnChain({
+        initialOwner: ownerAddress,
+        guardianAddresses,
+        guardianPrivateKeys,
+        threshold: 2,
+        recoveryDelay: 0, // Instant demo recovery on local Anvil (24h timelock tested in Foundry)
+        salt
+      });
+      accountAddress = deployed.accountAddress;
+      accountTxHash = deployed.txHash;
+    }
+
+    const newHolderDid = formatLocalDid(this.chainId, accountAddress);
+    const reasonText = "UPGRADE_TO_ERC4337_SMART_ACCOUNT";
+    const reasonHash = keccak256(toBytes(reasonText)) as HexBytes32;
+
+    let newTokenId: string;
+    let vcCid: string;
+    let metadataCid: string;
+    let reissueTxHash: HexBytes32 | undefined;
+
+    if (this.adapter?.reissueCredentialOnChain) {
+      const res = await this.adapter.reissueCredentialOnChain({
+        institution,
+        oldTokenId: oldStudent.tokenId,
+        newHolderAddress: accountAddress,
+        newHolderDid,
+        student: oldStudent,
+        reasonHash
+      });
+      newTokenId = res.newTokenId;
+      vcCid = res.vcCid;
+      metadataCid = res.metadataCid;
+      reissueTxHash = res.txHash;
+    } else {
+      newTokenId = String(this.nextFallbackTokenId++);
+      vcCid = `bafklocalvc${newTokenId}`;
+      metadataCid = `bafklocalmeta${newTokenId}`;
+    }
+
+    const smartAccount: StudentSmartAccountInfo = {
+      accountAddress,
+      ownerAddress,
+      guardians: guardianAddresses.map((address, i) => ({
+        label: GUARDIAN_LABELS[i] ?? `Guardian #${i + 1}`,
+        address
+      })),
+      threshold: 2,
+      recoveryCount: 0
+    };
+
+    const revokedOld: InternalStudentRecord = {
+      ...oldStudent,
+      status: "REVOKED",
+      revokedReason: reasonText,
+      reissuedToTokenId: newTokenId
+    };
+    const upgradedNew: InternalStudentRecord = {
+      ...oldStudent,
+      tokenId: newTokenId,
+      holderAddress: accountAddress,
+      holderDid: newHolderDid,
+      vcCid,
+      metadataCid,
+      txHash: reissueTxHash,
+      status: "ACTIVE",
+      revokedReason: undefined,
+      reissuedToTokenId: undefined,
+      reissuedFromTokenId: oldStudent.tokenId,
+      walletType: "ERC4337_SMART_ACCOUNT",
+      smartAccount,
+      holderPrivateKey: ownerPrivateKey,
+      guardianPrivateKeys
+    };
+
+    this.students.set(oldStudent.tokenId, revokedOld);
+    this.students.set(newTokenId, upgradedNew);
+    this.activeStudentIds.add(oldStudent.studentId);
+    this.saveToDisk();
+
+    return {
+      oldStudent: this.toPublicStudent(revokedOld),
+      newStudent: this.toPublicStudent(upgradedNew),
+      accountTxHash,
+      reissueTxHash
+    };
+  }
+
+  /**
+   * Simulate lost owner key recovery via 2-of-3 Guardians on `SocialRecoveryAccount`.
+   * Rotates `owner` on-chain WITHOUT changing the Smart Account address and WITHOUT
+   * revoking or re-issuing the Soulbound NFT (`tokenId` remains identical!).
+   */
+  async executeSocialRecoveryForStudent(input: {
+    readonly tokenId: string;
+  }): Promise<{
+    readonly student: StudentDirectoryRecord;
+    readonly previousOwner: HexAddress;
+    readonly newOwner: HexAddress;
+    readonly recoveryId?: string;
+    readonly txHashes?: {
+      readonly initiate: HexBytes32;
+      readonly approve: HexBytes32;
+      readonly execute: HexBytes32;
+    };
+  }> {
+    const current = this.students.get(input.tokenId);
+    if (!current) {
+      throw new Error(`Không tìm thấy bằng cấp Token #${input.tokenId}.`);
+    }
+    if ((current.status ?? "ACTIVE") === "REVOKED") {
+      throw new Error(`Token #${input.tokenId} đã bị thu hồi.`);
+    }
+    if (
+      current.walletType !== "ERC4337_SMART_ACCOUNT" ||
+      !current.smartAccount ||
+      !current.guardianPrivateKeys ||
+      current.guardianPrivateKeys.length < 2
+    ) {
+      throw new Error("Sinh viên này chưa nâng cấp lên Ví Smart Account (ERC-4337).");
+    }
+
+    const previousOwner = current.smartAccount.ownerAddress;
+    const newOwnerPrivateKey = keccak256(
+      toBytes(`ed-aa-recovered-owner:${current.studentId}:${current.smartAccount.recoveryCount + 1}:${Date.now()}`)
+    ) as HexBytes32;
+    const newOwner = privateKeyToAccount(newOwnerPrivateKey).address as HexAddress;
+
+    let recoveryId: string | undefined;
+    let txHashes:
+      | { readonly initiate: HexBytes32; readonly approve: HexBytes32; readonly execute: HexBytes32 }
+      | undefined;
+
+    if (this.adapter?.executeSocialRecoveryOnChain) {
+      const res = await this.adapter.executeSocialRecoveryOnChain({
+        accountAddress: current.smartAccount.accountAddress,
+        newOwner,
+        guardian1PrivateKey: current.guardianPrivateKeys[0]!,
+        guardian2PrivateKey: current.guardianPrivateKeys[1]!
+      });
+      recoveryId = res.recoveryId;
+      txHashes = {
+        initiate: res.initiateTxHash,
+        approve: res.approveTxHash,
+        execute: res.executeTxHash
+      };
+    }
+
+    const updated: InternalStudentRecord = {
+      ...current,
+      holderPrivateKey: newOwnerPrivateKey,
+      smartAccount: {
+        ...current.smartAccount,
+        ownerAddress: newOwner,
+        recoveryCount: current.smartAccount.recoveryCount + 1
+      }
+    };
+    this.students.set(current.tokenId, updated);
+    this.saveToDisk();
+
+    return {
+      student: this.toPublicStudent(updated),
+      previousOwner,
+      newOwner,
+      recoveryId,
+      txHashes
+    };
   }
 
   listStudents(filter?: {
     readonly institutionId?: string;
     readonly query?: string;
+    readonly includeRevoked?: boolean;
   }): StudentDirectoryRecord[] {
     const instFilter = filter?.institutionId?.trim().toLowerCase();
     const rawQuery = filter?.query?.trim() ?? "";
     const normQuery = normalizeVietnameseSearch(rawQuery);
+    const includeRevoked = Boolean(filter?.includeRevoked);
 
     return Array.from(this.students.values())
       .filter((s) => {
+        if (!includeRevoked && (s.status ?? "ACTIVE") === "REVOKED") {
+          return false;
+        }
         if (instFilter && instFilter !== "all" && s.institutionId !== instFilter) {
           return false;
         }
@@ -413,7 +814,7 @@ export class DirectoryManager {
         }
         return true;
       })
-      .sort((a, b) => Number(a.studentId) - Number(b.studentId))
+      .sort((a, b) => Number(a.studentId) - Number(b.studentId) || Number(b.tokenId) - Number(a.tokenId))
       .map((s) => this.toPublicStudent(s));
   }
 
@@ -445,10 +846,29 @@ export class DirectoryManager {
     };
   }
 
+  private assertValidInstitutionAuth(
+    institutionId: string,
+    confirmSignatureCode: string
+  ): InternalInstitution {
+    const institution = this.institutionsById.get(institutionId.trim().toLowerCase());
+    if (!institution) {
+      throw new Error("Không tìm thấy trường đại học đã chọn.");
+    }
+    const normalizedConfirm = confirmSignatureCode.trim().toLowerCase();
+    if (normalizedConfirm !== institution.signatureCode) {
+      throw new Error(
+        "Mã chữ ký bảo mật không chính xác! Vui lòng kiểm tra lại mã chữ ký riêng của trường."
+      );
+    }
+    return institution;
+  }
+
   private countStudentsByInstitution(institutionId: string): number {
     let count = 0;
     for (const s of this.students.values()) {
-      if (s.institutionId === institutionId) count += 1;
+      if (s.institutionId === institutionId && (s.status ?? "ACTIVE") === "ACTIVE") {
+        count += 1;
+      }
     }
     return count;
   }
@@ -468,7 +888,13 @@ export class DirectoryManager {
       holderDid: s.holderDid,
       vcCid: s.vcCid,
       metadataCid: s.metadataCid,
-      txHash: s.txHash
+      txHash: s.txHash,
+      status: s.status ?? "ACTIVE",
+      revokedReason: s.revokedReason,
+      reissuedToTokenId: s.reissuedToTokenId,
+      reissuedFromTokenId: s.reissuedFromTokenId,
+      walletType: s.walletType ?? "EOA",
+      smartAccount: s.smartAccount
     };
   }
 }
