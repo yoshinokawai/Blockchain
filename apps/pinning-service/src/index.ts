@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import {
@@ -68,8 +69,16 @@ async function start(): Promise<void> {
     ? fallback([http(env.NEXT_PUBLIC_RPC_URL), http(env.NEXT_PUBLIC_FALLBACK_RPC_URL)])
     : http(env.NEXT_PUBLIC_RPC_URL);
 
+  const localDataDir = process.env.LOCAL_DATA_DIR || resolve(process.cwd(), "../../.local-data");
+  const ipfsPersistPath = env.PINATA_JWT ? undefined : resolve(localDataDir, "ipfs-store.json");
+  const directoryPersistPath = resolve(localDataDir, "directory-store.json");
+
   const publicClient = createPublicClient({ transport: transports });
-  const pinStore = new IpfsPinStore(env.PINATA_JWT, env.NEXT_PUBLIC_IPFS_GATEWAY_URL);
+  const pinStore = new IpfsPinStore(
+    env.PINATA_JWT,
+    env.NEXT_PUBLIC_IPFS_GATEWAY_URL,
+    ipfsPersistPath
+  );
   const grantManager = new AccessGrantManager(env.ACCESS_GRANT_MAX_TTL_SECONDS);
 
   const issuerRegistryAddress = env.NEXT_PUBLIC_ISSUER_REGISTRY_ADDRESS as HexAddress | undefined;
@@ -237,7 +246,11 @@ async function start(): Promise<void> {
         }
       : undefined;
 
-  const directoryManager = new DirectoryManager(env.NEXT_PUBLIC_CHAIN_ID, directoryAdapter);
+  const directoryManager = new DirectoryManager(
+    env.NEXT_PUBLIC_CHAIN_ID,
+    directoryAdapter,
+    directoryPersistPath
+  );
 
   async function assertAuthorizedIssuer(headers: Record<string, string | string[] | undefined>): Promise<HexAddress> {
     const issuerAddress = headers["x-issuer-address"] as HexAddress | undefined;

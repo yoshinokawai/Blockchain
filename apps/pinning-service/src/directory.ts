@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type {
   CompactQrPresentation,
   DidString,
@@ -133,29 +135,84 @@ export class DirectoryManager {
   private readonly studentIds = new Set<string>();
   private readonly chainId: number;
   private readonly adapter?: DirectoryOnChainAdapter;
+  private readonly persistFilePath?: string;
   private nextFallbackTokenId = 1;
   private nextUniNumber = 5;
 
-  constructor(chainId: number, adapter?: DirectoryOnChainAdapter) {
+  constructor(
+    chainId: number,
+    adapter?: DirectoryOnChainAdapter,
+    persistFilePath?: string
+  ) {
     this.chainId = chainId;
     this.adapter = adapter;
+    this.persistFilePath = persistFilePath;
 
-    for (const def of DEFAULT_ANVIL_UNIVERSITIES) {
-      const account = privateKeyToAccount(def.privateKey);
-      const addr = account.address as HexAddress;
-      this.institutionsById.set(def.id, {
-        id: def.id,
-        name: def.name,
-        hasSignatureCode: true,
-        signatureCode: def.signatureCode,
-        issuerAddress: addr,
-        did: formatLocalDid(chainId, addr),
-        isActive: true,
-        studentCount: 0,
-        privateKey: def.privateKey
-      });
-      this.usedSignatureCodes.add(def.signatureCode);
+    if (!this.loadFromDisk()) {
+      for (const def of DEFAULT_ANVIL_UNIVERSITIES) {
+        const account = privateKeyToAccount(def.privateKey);
+        const addr = account.address as HexAddress;
+        this.institutionsById.set(def.id, {
+          id: def.id,
+          name: def.name,
+          hasSignatureCode: true,
+          signatureCode: def.signatureCode,
+          issuerAddress: addr,
+          did: formatLocalDid(chainId, addr),
+          isActive: true,
+          studentCount: 0,
+          privateKey: def.privateKey
+        });
+        this.usedSignatureCodes.add(def.signatureCode);
+      }
+      this.saveToDisk();
     }
+  }
+
+  private loadFromDisk(): boolean {
+    if (!this.persistFilePath || !existsSync(this.persistFilePath)) return false;
+    try {
+      const raw = readFileSync(this.persistFilePath, "utf8");
+      const parsed = JSON.parse(raw) as {
+        nextUniNumber?: number;
+        nextFallbackTokenId?: number;
+        institutions?: InternalInstitution[];
+        students?: InternalStudentRecord[];
+      };
+      if (!Array.isArray(parsed.institutions) || parsed.institutions.length === 0) {
+        return false;
+      }
+      for (const inst of parsed.institutions) {
+        this.institutionsById.set(inst.id, inst);
+        this.usedSignatureCodes.add(inst.signatureCode);
+      }
+      if (Array.isArray(parsed.students)) {
+        for (const stu of parsed.students) {
+          this.students.set(stu.tokenId, stu);
+          this.studentIds.add(stu.studentId);
+        }
+      }
+      this.nextUniNumber = parsed.nextUniNumber ?? this.institutionsById.size + 1;
+      this.nextFallbackTokenId = parsed.nextFallbackTokenId ?? this.students.size + 1;
+      return true;
+    } catch (err) {
+      console.warn("Failed to load local directory store snapshot:", err);
+      return false;
+    }
+  }
+
+  private saveToDisk(): void {
+    if (!this.persistFilePath) return;
+    mkdirSync(dirname(this.persistFilePath), { recursive: true });
+    const snapshot = {
+      nextUniNumber: this.nextUniNumber,
+      nextFallbackTokenId: this.nextFallbackTokenId,
+      institutions: Array.from(this.institutionsById.values()),
+      students: Array.from(this.students.values())
+    };
+    const tmpPath = `${this.persistFilePath}.tmp`;
+    writeFileSync(tmpPath, JSON.stringify(snapshot, null, 2), "utf8");
+    renameSync(tmpPath, this.persistFilePath);
   }
 
   /**
@@ -227,6 +284,7 @@ export class DirectoryManager {
 
     this.institutionsById.set(record.id, record);
     this.usedSignatureCodes.add(record.signatureCode);
+    this.saveToDisk();
     return {
       id: record.id,
       name: record.name,
@@ -332,6 +390,7 @@ export class DirectoryManager {
 
     this.students.set(tokenId, record);
     this.studentIds.add(studentId);
+    this.saveToDisk();
     return this.toPublicStudent(record);
   }
 

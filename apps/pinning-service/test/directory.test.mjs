@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DirectoryManager, validateSignatureCode } from "../dist/directory.js";
+import { IpfsPinStore } from "../dist/pin-store.js";
 
 test("validateSignatureCode enforces >= 2 letters and >= 2 digits (e.g. a1b1, bk24)", () => {
   assert.equal(validateSignatureCode("a1b1").valid, true);
@@ -109,4 +113,39 @@ test("DirectoryManager enforces secret signatureCode without leaking it on error
   assert.equal(manager.listStudents({ institutionId: "uni-1", query: "minh an" }).length, 1);
   assert.equal(manager.listStudents({ institutionId: "uni-2", query: "1003" }).length, 1);
   assert.equal(manager.listStudents({ institutionId: "uni-1", query: "1003" }).length, 0);
+});
+
+test("DirectoryManager and IpfsPinStore persist universities, students, and pins across restarts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ed-blockchain-persist-"));
+  try {
+    const dirFile = join(dir, "directory-store.json");
+    const ipfsFile = join(dir, "ipfs-store.json");
+
+    // Session 1: add 5th university, issue student, pin IPFS JSON
+    const m1 = new DirectoryManager(31337, undefined, dirFile);
+    const addedUni = await m1.addInstitution({ name: "ĐH Bền Vững", signatureCode: "bv26" });
+    await m1.issueStudentCredential({
+      institutionId: addedUni.id,
+      confirmSignatureCode: "bv26",
+      studentId: "1099",
+      fullName: "Lê Bền Vững",
+      major: "Blockchain",
+      graduationYear: 2026
+    });
+    const p1 = new IpfsPinStore(undefined, "http://localhost:4000/ipfs", ipfsFile);
+    const pinned = await p1.pinJson({ jwt: "demo.jwt.token" }, "persist-vc");
+
+    // Session 2: fresh instances simulating full server restart
+    const m2 = new DirectoryManager(31337, undefined, dirFile);
+    assert.equal(m2.listInstitutions().length, 5);
+    const students = m2.listStudents({ institutionId: addedUni.id });
+    assert.equal(students.length, 1);
+    assert.equal(students[0].studentId, "1099");
+
+    const p2 = new IpfsPinStore(undefined, "http://localhost:4000/ipfs", ipfsFile);
+    const loaded = await p2.fetchJson(pinned.cid);
+    assert.deepEqual(loaded, { jwt: "demo.jwt.token" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

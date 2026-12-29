@@ -114,9 +114,22 @@ const DEMO_STUDENTS = [
 ];
 
 async function main() {
+  const existingRes = await fetch(`${PINNING_URL}/directory/students`);
+  const existingData = existingRes.ok ? await existingRes.json() : { students: [] };
+  const existingByStudentId = new Map(existingData.students.map((s) => [s.studentId, s]));
+
   const issued = [];
 
   for (const stu of DEMO_STUDENTS) {
+    const already = existingByStudentId.get(stu.studentId);
+    if (already) {
+      issued.push(already);
+      console.log(
+        `Already persisted Token #${already.tokenId} | MSSV ${already.studentId} | ${already.fullName} | ${already.institutionName}`
+      );
+      continue;
+    }
+
     const res = await fetch(`${PINNING_URL}/directory/issue`, {
       method: "POST",
       headers: { "content-type": "application/json" },
