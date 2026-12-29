@@ -1,26 +1,57 @@
 "use client";
 
-import { FileLock2, GraduationCap, ShieldAlert, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  FileLock2,
+  GraduationCap,
+  Lock,
+  PlusCircle,
+  ShieldAlert,
+  Users
+} from "lucide-react";
 import { useIssuerFlow } from "@/hooks/useIssuerFlow";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SelectDropdown } from "@/components/ui/select";
 
 export function IssuerView() {
   const {
+    institutions,
+    loadingInstitutions,
+    newUniName,
+    setNewUniName,
+    newUniCode,
+    setNewUniCode,
+    addingUni,
+    uniError,
+    uniSuccess,
+    addUniversity,
+    selectedInstitutionId,
+    setSelectedInstitutionId,
+    selectedInstitution,
+    confirmSignatureCode,
+    setConfirmSignatureCode,
+    studentId,
+    setStudentId,
     studentName,
     setStudentName,
-    studentWallet,
-    setStudentWallet,
+    degreeTitle,
+    setDegreeTitle,
     major,
     setMajor,
     graduationYear,
     setGraduationYear,
-    isEncrypting,
-    preview,
-    runLocalEncryptionDemo
+    isIssuing,
+    issueError,
+    issuedSummary,
+    issueCredential
   } = useIssuerFlow();
 
   return (
@@ -34,25 +65,176 @@ export function IssuerView() {
             <Badge variant="outline">(issuer)</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Mã hóa PDF bằng AES-256-GCM tại trình duyệt, ký W3C JWT-VC và cấp Soulbound NFT (ERC721A + ERC-5192).
+            Quản lý danh sách trường có mã chữ ký bảo mật riêng on-chain, mã hóa PDF AES-256-GCM và cấp Soulbound NFT.
           </p>
         </div>
         <Badge variant="default" className="w-fit">
           <GraduationCap className="h-3.5 w-3.5" />
-          MAX_BATCH_SIZE = 100
+          {institutions.length} Trường đã đăng ký on-chain
         </Badge>
       </div>
 
+      {/* Section 1: Registered Universities & Add New University */}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Phát hành Bằng cấp Mới</CardTitle>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Building2 className="h-5 w-5 text-primary" />
+              Danh sách Trường Đại học được Ủy quyền
+            </CardTitle>
             <CardDescription>
-              Dữ liệu PDF gốc được mã hóa cục bộ trước khi tải lên IPFS qua pinning-service.
+              Mỗi trường có ví EVM + <code>did:ethr</code> và mã chữ ký riêng được ẩn hoàn toàn trên giao diện để đảm bảo bảo mật.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={runLocalEncryptionDemo} className="space-y-4">
+            {loadingInstitutions ? (
+              <p className="text-sm text-muted-foreground">Đang tải danh sách trường từ chuỗi...</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {institutions.map((uni) => {
+                  const isSelected = uni.id === selectedInstitutionId;
+                  return (
+                    <button
+                      type="button"
+                      key={uni.id}
+                      onClick={() => setSelectedInstitutionId(uni.id)}
+                      className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all ${
+                        isSelected
+                          ? "border-primary bg-primary/5 ring-1 ring-primary"
+                          : "border-border bg-white hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-slate-900">{uni.name}</p>
+                        <Badge variant={isSelected ? "default" : "secondary"} className="shrink-0">
+                          <Lock className="h-3 w-3" />
+                          Đã bảo mật
+                        </Badge>
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="truncate font-mono">
+                          {uni.issuerAddress.slice(0, 8)}...{uni.issuerAddress.slice(-6)}
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1 font-medium text-slate-700">
+                          <Users className="h-3.5 w-3.5" />
+                          {uni.studentCount} SV
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <PlusCircle className="h-5 w-5 text-primary" />
+              Thêm Trường mới
+            </CardTitle>
+            <CardDescription>
+              Cấp ví EVM &amp; đăng ký mã chữ ký bảo mật riêng lên <code>IssuerRegistry</code>.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <form onSubmit={addUniversity} className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-700">Tên trường đại học</label>
+                <Input
+                  placeholder="VD: Đại học Quốc gia TP.HCM"
+                  value={newUniName}
+                  onChange={(e) => setNewUniName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-700">
+                  Mã chữ ký bảo mật (≥ 2 chữ cái &amp; ≥ 2 chữ số)
+                </label>
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Nhập mã bí mật (VD: a1b1)..."
+                  value={newUniCode}
+                  onChange={(e) => setNewUniCode(e.target.value)}
+                  className="font-mono"
+                  required
+                />
+              </div>
+              <Button type="submit" disabled={addingUni} className="w-full">
+                <PlusCircle className="h-4 w-4" />
+                {addingUni ? "Đang đăng ký on-chain..." : "Đăng ký Trường mới"}
+              </Button>
+            </form>
+
+            {uniError && (
+              <Alert variant="destructive" className="text-xs">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{uniError}</span>
+                </div>
+              </Alert>
+            )}
+            {uniSuccess && (
+              <Alert variant="success" className="text-xs">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>{uniSuccess}</span>
+                </div>
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Section 2: Issue New Credential */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Phát hành Bằng cấp Mới (On-chain)</CardTitle>
+            <CardDescription>
+              Chọn đúng trường phát hành và nhập mã chữ ký bảo mật riêng của trường để ký W3C JWT-VC và mint Soulbound NFT.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={issueCredential} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-slate-700">Trường phát hành</label>
+                  <SelectDropdown
+                    value={selectedInstitutionId}
+                    onChange={setSelectedInstitutionId}
+                    placeholder="Chọn trường đại học..."
+                    options={institutions.map((uni) => ({
+                      value: uni.id,
+                      label: uni.name,
+                      meta: `${uni.studentCount} SV`
+                    }))}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-slate-700">
+                    Mã chữ ký bảo mật của trường
+                  </label>
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    placeholder={
+                      selectedInstitution
+                        ? `Nhập mã bí mật của ${selectedInstitution.name}...`
+                        : "Nhập mã chữ ký riêng của trường..."
+                    }
+                    value={confirmSignatureCode}
+                    onChange={(e) => setConfirmSignatureCode(e.target.value)}
+                    className="font-mono"
+                    required
+                  />
+                </div>
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-slate-700">Họ và tên sinh viên</label>
@@ -64,9 +246,42 @@ export function IssuerView() {
                   />
                 </div>
                 <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-slate-700">Mã sinh viên (MSSV)</label>
+                  <Input
+                    placeholder="1010"
+                    value={studentId}
+                    onChange={(e) => setStudentId(e.target.value)}
+                    className="font-mono"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-slate-700">Danh hiệu văn bằng</label>
+                  <Input
+                    placeholder="Cử nhân Đại học"
+                    value={degreeTitle}
+                    onChange={(e) => setDegreeTitle(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-slate-700">Chuyên ngành đào tạo</label>
+                  <Input
+                    placeholder="Khoa học Máy tính"
+                    value={major}
+                    onChange={(e) => setMajor(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
                   <label className="text-sm font-medium text-slate-700">Năm tốt nghiệp</label>
                   <Input
-                    placeholder="2026"
+                    type="number"
+                    min={2000}
+                    max={2100}
                     value={graduationYear}
                     onChange={(e) => setGraduationYear(e.target.value)}
                     required
@@ -74,45 +289,40 @@ export function IssuerView() {
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Địa chỉ ví sinh viên (EVM)</label>
-                <Input
-                  placeholder="0x..."
-                  value={studentWallet}
-                  onChange={(e) => setStudentWallet(e.target.value)}
-                  className="font-mono text-xs"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Chuyên ngành đào tạo</label>
-                <Input
-                  placeholder="Khoa học Máy tính"
-                  value={major}
-                  onChange={(e) => setMajor(e.target.value)}
-                  required
-                />
-              </div>
-
-              <Button type="submit" disabled={isEncrypting} size="lg" className="w-full sm:w-auto">
+              <Button type="submit" disabled={isIssuing} size="lg" className="w-full sm:w-auto">
                 <FileLock2 className="h-4 w-4" />
-                {isEncrypting ? "Đang mã hóa AES-256-GCM..." : "Mã hóa PDF & Chuẩn bị Phát hành"}
+                {isIssuing
+                  ? "Đang mã hóa PDF & Mint on-chain..."
+                  : "Mã hóa PDF & Phát hành Bằng cấp On-chain"}
               </Button>
             </form>
+
+            {issueError && (
+              <Alert variant="destructive" className="mt-4 text-sm">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{issueError}</span>
+                </div>
+              </Alert>
+            )}
           </CardContent>
         </Card>
 
         <div className="space-y-4">
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">Quy trình Bảo mật Issuer</CardTitle>
+              <CardTitle className="text-base">Cơ chế Chống Giả mạo 2 Lớp</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2.5 text-sm text-muted-foreground">
-              <p>1. Sinh khóa AES-256 ngẫu nhiên riêng cho từng bằng cấp.</p>
-              <p>2. Mã hóa PDF bằng AES-256-GCM (IV 12-byte + AuthTag 128-bit).</p>
-              <p>3. Pin ciphertext &amp; metadata qua chữ ký IssuerRegistry.</p>
-              <p>4. Neo <code className="text-xs">vcHash</code> + <code className="text-xs">vcCid</code> on-chain (không thể chuyển nhượng).</p>
+              <p>
+                1. <strong>Mã chữ ký bảo mật riêng:</strong> Mỗi trường có mã bí mật (≥ 2 chữ cái &amp; ≥ 2 chữ số) ẩn khỏi giao diện công khai và ràng buộc duy nhất trên <code>IssuerRegistry</code>.
+              </p>
+              <p>
+                2. <strong>Chữ ký mật mã ECDSA:</strong> Chỉ khóa riêng của chính trường đó mới ký được W3C JWT-VC và gọi <code>mintSingle</code>.
+              </p>
+              <p>
+                3. <strong>Đối chiếu chéo ở Verifier:</strong> Nếu một trường cố giả mạo trường khác, Bước 1 lập tức bác bỏ (<code>INVALID</code>).
+              </p>
             </CardContent>
           </Card>
 
@@ -120,25 +330,39 @@ export function IssuerView() {
             <div className="flex items-start gap-2.5">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="text-xs leading-relaxed">
-                <strong>Thu hồi &amp; Cấp lại:</strong> Hàm <code>revoke()</code> giữ lịch sử kiểm toán (không burn); <code>reissue()</code> xử lý mất ví trong 1 giao dịch nguyên tử.
+                <strong>Bảo mật khóa:</strong> Mã chữ ký các trường và khóa AES PDF tuyệt đối không hiển thị công khai trên UI. Quản trị viên tra cứu mã nội bộ tại file <code>INSTITUTION_KEYS_README.md</code>.
               </div>
             </div>
           </Alert>
         </div>
       </div>
 
-      {preview && (
+      {issuedSummary && (
         <Alert variant="success">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-            <div className="space-y-1">
-              <p className="font-semibold">Đã mã hóa AES-256-GCM cục bộ thành công!</p>
-              <p className="text-xs">
-                Tệp: <strong>{preview.fileName}</strong> · Ciphertext:{" "}
-                <code>{preview.ciphertextChars} chars</code> · IV: <code>{preview.ivPreview}</code> ·
-                Khóa AES (chỉ giữ phía client): <code>{preview.keyPreview}</code>
-              </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+              <div className="space-y-1 text-sm">
+                <p className="font-semibold">
+                  Đã cấp bằng thành công on-chain cho {issuedSummary.student.fullName} (MSSV:{" "}
+                  <code>{issuedSummary.student.studentId}</code> · Token #
+                  {issuedSummary.student.tokenId})!
+                </p>
+                <p className="text-xs">
+                  Trường: <strong>{issuedSummary.student.institutionName}</strong> · Chữ ký trường
+                  đã xác thực · PDF mã hóa AES-256-GCM cục bộ:{" "}
+                  <code>{issuedSummary.fileName}</code> ({issuedSummary.ciphertextChars} chars, khóa
+                  AES giữ bí mật phía client).
+                </p>
+              </div>
             </div>
+            <Link
+              href={`/holder?institution=${encodeURIComponent(issuedSummary.student.institutionId)}&q=${encodeURIComponent(issuedSummary.student.studentId)}`}
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-medium text-white shadow-sm hover:bg-emerald-800"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Mở tạo QR ở Holder
+            </Link>
           </div>
         </Alert>
       )}

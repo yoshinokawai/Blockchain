@@ -3,33 +3,47 @@
 import Link from "next/link";
 import {
   AlertTriangle,
+  Building2,
   Check,
   Copy,
   Download,
   ExternalLink,
-  KeyRound,
   LockOpen,
   QrCode,
-  Shield
+  Search,
+  Shield,
+  UserCheck
 } from "lucide-react";
 import { useHolderVault } from "@/hooks/useHolderVault";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { SelectDropdown } from "@/components/ui/select";
 
 export function HolderView() {
   const {
+    institutions,
+    selectedInstitutionId,
+    setSelectedInstitutionId,
+    searchQuery,
+    setSearchQuery,
+    students,
+    loadingDirectory,
+    selectedStudent,
+    setSelectedStudent,
     unlocked,
     loading,
     recordCount,
     sampleQr,
     qrImageDataUrl,
+    qrOwnerStudent,
     qrByteLength,
     verifyLink,
     errorMsg,
     copied,
-    unlockAndGenerateSampleQr,
+    generateQrForSelectedStudent,
     copyQrPayload,
     downloadQrPng
   } = useHolderVault();
@@ -45,7 +59,7 @@ export function HolderView() {
             <Badge variant="outline">(holder)</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Lưu trữ W3C VC và khóa PDF trong IndexedDB mã hóa bằng khóa dẫn xuất EIP-712 + HKDF-SHA256.
+            Chọn trường đại học, tìm sinh viên theo họ tên hoặc MSSV (vd: 1000) để ký tạo mã QR xác thực bằng cấp.
           </p>
         </div>
         <Badge variant={unlocked ? "success" : "secondary"} className="w-fit">
@@ -66,34 +80,131 @@ export function HolderView() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
+        {/* Left: Choose University & Search Student */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <KeyRound className="h-5 w-5 text-primary" />
-              Mở khóa IndexedDB SSI Vault
+              <Building2 className="h-5 w-5 text-primary" />
+              1. Chọn Trường &amp; Tìm Sinh viên
             </CardTitle>
             <CardDescription>
-              Khóa Master Key được dẫn xuất trong RAM từ chữ ký EIP-712 (RFC 6979), tuyệt đối không lưu ra đĩa.
+              Lọc theo từng trường đại học và tìm kiếm theo họ tên hoặc mã sinh viên (MSSV).
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Button onClick={unlockAndGenerateSampleQr} disabled={loading} size="lg" className="w-full">
-              <LockOpen className="h-4 w-4" />
-              {loading ? "Đang dẫn xuất khóa HKDF-SHA256..." : "Mở khóa Vault & Tạo Mã QR Rút gọn"}
-            </Button>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-700">Chọn trường đại học</label>
+              <SelectDropdown
+                value={selectedInstitutionId}
+                onChange={setSelectedInstitutionId}
+                placeholder="Chọn trường đại học..."
+                options={[
+                  {
+                    value: "all",
+                    label: "Tất cả các trường",
+                    meta: `${institutions.length} trường`
+                  },
+                  ...institutions.map((uni) => ({
+                    value: uni.id,
+                    label: uni.name,
+                    meta: `${uni.studentCount} SV`
+                  }))
+                ]}
+              />
+            </div>
 
-            <Alert variant="default" className="text-xs leading-relaxed">
-              Hỗ trợ sao lưu / khôi phục <code>.vault.json</code> trong 1 giao dịch IndexedDB nguyên tử để phòng mất dữ liệu khi xóa cache trình duyệt.
-            </Alert>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-700">
+                Tìm kiếm sinh viên (tên hoặc MSSV)
+              </label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Nhập tên sinh viên hoặc MSSV (vd: 1000, Minh An)..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>Danh sách sinh viên tìm thấy</span>
+                <span className="font-medium text-slate-700">{students.length} kết quả</span>
+              </div>
+
+              {loadingDirectory ? (
+                <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  Đang tải danh sách sinh viên...
+                </div>
+              ) : students.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  Không tìm thấy sinh viên phù hợp. Hãy thử từ khóa khác hoặc phát hành mới ở cổng Issuer.
+                </div>
+              ) : (
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {students.map((stu) => {
+                    const isPicked = selectedStudent?.tokenId === stu.tokenId;
+                    return (
+                      <button
+                        type="button"
+                        key={stu.tokenId}
+                        onClick={() => setSelectedStudent(stu)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition-all ${
+                          isPicked
+                            ? "border-primary bg-primary/5 ring-1 ring-primary"
+                            : "border-border bg-white hover:border-slate-300"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
+                              {stu.studentId}
+                            </span>
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {stu.fullName}
+                            </p>
+                          </div>
+                          <p className="mt-1 truncate text-xs text-muted-foreground">
+                            {stu.major} · {stu.institutionName}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <Badge variant="outline" className="font-mono text-[11px]">
+                            Token #{stu.tokenId}
+                          </Badge>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <Button
+              onClick={() => void generateQrForSelectedStudent()}
+              disabled={loading || !selectedStudent}
+              size="lg"
+              className="w-full"
+            >
+              <LockOpen className="h-4 w-4" />
+              {loading
+                ? "Đang dẫn xuất khóa & ký ECDSA..."
+                : selectedStudent
+                  ? `Mở khóa Vault & Tạo Mã QR cho ${selectedStudent.fullName} (${selectedStudent.studentId})`
+                  : "Chọn sinh viên để tạo Mã QR"}
+            </Button>
           </CardContent>
         </Card>
 
+        {/* Right: Scannable QR Output */}
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-primary" />
-                Compact QR Code (Phương án B)
+                2. Compact QR Code (Phương án B)
               </CardTitle>
               {qrByteLength > 0 && (
                 <Badge variant={qrByteLength < 600 ? "success" : "warning"}>
@@ -102,33 +213,43 @@ export function HolderView() {
               )}
             </div>
             <CardDescription>
-              Chỉ chứa định vị on-chain + chữ ký Holder + nonce để điện thoại quét mượt từ xa 20–30 cm.
+              Tải ảnh QR về máy để tải lên trang Nhà tuyển dụng (`/verifier`) hoặc bấm xác minh trực tiếp.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {sampleQr && qrImageDataUrl ? (
+            {sampleQr && qrImageDataUrl && qrOwnerStudent ? (
               <>
                 <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-white p-4">
                   <img
                     src={qrImageDataUrl}
-                    alt="Compact QR Presentation Code"
+                    alt={`QR bằng cấp của ${qrOwnerStudent.fullName}`}
                     width={240}
                     height={240}
                     className="h-60 w-60 rounded-md"
                   />
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Token #1 · Chữ ký ECDSA Holder đã xác thực
-                  </p>
+                  <div className="mt-3 text-center">
+                    <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                      <UserCheck className="h-4 w-4 text-emerald-600" />
+                      {qrOwnerStudent.fullName} — MSSV: {qrOwnerStudent.studentId}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {qrOwnerStudent.institutionName} · Token #{qrOwnerStudent.tokenId}
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" onClick={copyQrPayload}>
-                    {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                    {copied ? "Đã sao chép JSON!" : "Sao chép JSON"}
-                  </Button>
                   <Button variant="outline" size="sm" onClick={downloadQrPng}>
                     <Download className="h-4 w-4" />
                     Tải ảnh QR (.png)
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={copyQrPayload}>
+                    {copied ? (
+                      <Check className="h-4 w-4 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                    {copied ? "Đã sao chép JSON!" : "Sao chép JSON"}
                   </Button>
                   <Link
                     href={verifyLink}
@@ -149,8 +270,9 @@ export function HolderView() {
                 </details>
               </>
             ) : (
-              <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-                Bấm nút bên trái để mở khóa Vault và sinh ảnh mã QR rút gọn.
+              <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                <QrCode className="h-8 w-8 text-slate-300" />
+                <p>Chọn trường và sinh viên bên trái, sau đó bấm nút để sinh ảnh mã QR.</p>
               </div>
             )}
           </CardContent>

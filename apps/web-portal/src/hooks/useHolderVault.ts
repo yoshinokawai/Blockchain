@@ -1,64 +1,146 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { privateKeyToAccount } from "viem/accounts";
-import type { HexAddress } from "@ed-blockchain/shared-types";
-import {
-  createCompactQrPresentation,
-  formatEthrDid,
-  serializeCompactQr
-} from "@ed-blockchain/ssi-core";
+import type {
+  CompactQrPresentation,
+  InstitutionRecord,
+  StudentDirectoryRecord
+} from "@ed-blockchain/shared-types";
 import { createPortalPublicClient } from "@/lib/rpc";
 import { deriveVaultMasterKey, loadCredentialsFromVault } from "@/lib/vault";
 
-// Standard Foundry Anvil Account #1 (public dev test key — never use on mainnet/testnet)
-const ANVIL_DEMO_HOLDER_KEY =
-  "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as const;
-
 export function useHolderVault() {
+  const [institutions, setInstitutions] = useState<InstitutionRecord[]>([]);
+  const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [students, setStudents] = useState<StudentDirectoryRecord[]>([]);
+  const [loadingDirectory, setLoadingDirectory] = useState<boolean>(true);
+  const [selectedStudent, setSelectedStudent] = useState<StudentDirectoryRecord | null>(null);
+
   const [unlocked, setUnlocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [recordCount, setRecordCount] = useState(0);
   const [sampleQr, setSampleQr] = useState("");
   const [qrImageDataUrl, setQrImageDataUrl] = useState("");
+  const [qrOwnerStudent, setQrOwnerStudent] = useState<StudentDirectoryRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  async function unlockAndGenerateSampleQr() {
+  const getPinningBaseUrl = useCallback(() => {
+    const { env } = createPortalPublicClient();
+    return env.NEXT_PUBLIC_PINNING_SERVICE_URL.replace(/\/+$/, "");
+  }, []);
+
+  // Load universities once (and honor optional ?institution=&q= params)
+  useEffect(() => {
+    let active = true;
+    async function loadInstitutions() {
+      setLoadingDirectory(true);
+      try {
+        const res = await fetch(`${getPinningBaseUrl()}/directory/institutions`);
+        if (!res.ok) {
+          throw new Error(`Không thể tải danh sách trường (${res.status})`);
+        }
+        const data = (await res.json()) as { institutions: InstitutionRecord[] };
+        if (!active) return;
+        setInstitutions(data.institutions);
+
+        const params =
+          typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+        const paramInst = params?.get("institution")?.toLowerCase() ?? "";
+        const paramQ = params?.get("q") ?? "";
+        if (paramQ) setSearchQuery(paramQ);
+
+        if (paramInst && data.institutions.some((i) => i.id === paramInst)) {
+          setSelectedInstitutionId(paramInst);
+        } else {
+          setSelectedInstitutionId(data.institutions[0]?.id ?? "all");
+        }
+      } catch (err) {
+        if (active) {
+          setErrorMsg(err instanceof Error ? err.message : "Lỗi kết nối pinning-service");
+        }
+      } finally {
+        if (active) setLoadingDirectory(false);
+      }
+    }
+    void loadInstitutions();
+    return () => {
+      active = false;
+    };
+  }, [getPinningBaseUrl]);
+
+  // Fetch filtered students whenever selected university or search query changes
+  useEffect(() => {
+    if (!selectedInstitutionId) return;
+    let active = true;
+    async function loadStudents() {
+      try {
+        const url = new URL(`${getPinningBaseUrl()}/directory/students`);
+        url.searchParams.set("institutionId", selectedInstitutionId);
+        if (searchQuery.trim()) {
+          url.searchParams.set("q", searchQuery.trim());
+        }
+        const res = await fetch(url.toString());
+        if (!res.ok) {
+          throw new Error(`Không thể tải danh sách sinh viên (${res.status})`);
+        }
+        const data = (await res.json()) as { students: StudentDirectoryRecord[] };
+        if (!active) return;
+        setStudents(data.students);
+        setSelectedStudent((prev) =>
+          prev && data.students.some((s) => s.tokenId === prev.tokenId)
+            ? prev
+            : (data.students[0] ?? null)
+        );
+      } catch (err) {
+        if (active) {
+          setErrorMsg(err instanceof Error ? err.message : "Lỗi tìm kiếm sinh viên");
+        }
+      }
+    }
+    void loadStudents();
+    return () => {
+      active = false;
+    };
+  }, [getPinningBaseUrl, selectedInstitutionId, searchQuery]);
+
+  async function generateQrForSelectedStudent(targetStudent?: StudentDirectoryRecord) {
+    const target = targetStudent ?? selectedStudent;
+    if (!target) {
+      setErrorMsg("Vui lòng chọn một sinh viên để tạo mã QR.");
+      return;
+    }
+
     setLoading(true);
     setErrorMsg(null);
     try {
-      const { env } = createPortalPublicClient();
-      const holderAccount = privateKeyToAccount(ANVIL_DEMO_HOLDER_KEY);
-      const demoWallet = holderAccount.address as HexAddress;
-      const unlockSig = await holderAccount.signMessage({
-        message: `ED-Blockchain SSI Vault Unlock:${demoWallet.toLowerCase()}`
-      });
+      const res = await fetch(
+        `${getPinningBaseUrl()}/directory/students/${encodeURIComponent(target.tokenId)}/qr`,
+        { method: "POST" }
+      );
+      const data = (await res.json()) as {
+        qr?: CompactQrPresentation;
+        serialized?: string;
+        student?: StudentDirectoryRecord;
+        error?: string;
+      };
+      if (!res.ok || !data.serialized || !data.qr) {
+        throw new Error(data.error ?? `Không thể ký tạo mã QR (${res.status})`);
+      }
 
+      // Unlock local IndexedDB Vault in RAM using the student's ECDSA signature
       if (typeof window !== "undefined" && window.crypto?.subtle && window.indexedDB) {
-        const masterKey = await deriveVaultMasterKey(unlockSig, demoWallet);
-        const items = await loadCredentialsFromVault(demoWallet, masterKey);
-        setRecordCount(items.length);
+        const masterKey = await deriveVaultMasterKey(data.qr.holderSignature, target.holderAddress);
+        const items = await loadCredentialsFromVault(target.holderAddress, masterKey);
+        setRecordCount(Math.max(items.length, 1));
+      } else {
+        setRecordCount(1);
       }
       setUnlocked(true);
 
-      const contractAddress = (env.NEXT_PUBLIC_CREDENTIAL_CONTRACT_ADDRESS ??
-        "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0") as HexAddress;
-
-      const signedQr = await createCompactQrPresentation(
-        {
-          chainId: env.NEXT_PUBLIC_CHAIN_ID,
-          contractAddress,
-          tokenId: "1",
-          holderDid: formatEthrDid(env.NEXT_PUBLIC_CHAIN_ID, demoWallet),
-          nonce: `n-${Date.now()}`
-        },
-        (message) => holderAccount.signMessage({ message })
-      );
-
-      const serialized = serializeCompactQr(signedQr);
-      const dataUrl = await QRCode.toDataURL(serialized, {
+      const dataUrl = await QRCode.toDataURL(data.serialized, {
         width: 260,
         margin: 2,
         errorCorrectionLevel: "M",
@@ -68,7 +150,9 @@ export function useHolderVault() {
         }
       });
 
-      setSampleQr(serialized);
+      setSelectedStudent(target);
+      setQrOwnerStudent(data.student ?? target);
+      setSampleQr(data.serialized);
       setQrImageDataUrl(dataUrl);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Không thể mở khóa Vault hoặc tạo mã QR");
@@ -88,7 +172,10 @@ export function useHolderVault() {
     if (!qrImageDataUrl) return;
     const link = document.createElement("a");
     link.href = qrImageDataUrl;
-    link.download = "ed-blockchain-credential-qr.png";
+    const suffix = qrOwnerStudent
+      ? `${qrOwnerStudent.institutionId}-${qrOwnerStudent.studentId}`
+      : "credential";
+    link.download = `ed-blockchain-qr-${suffix}.png`;
     link.click();
   }
 
@@ -96,16 +183,26 @@ export function useHolderVault() {
   const verifyLink = sampleQr ? `/verifier?qr=${encodeURIComponent(sampleQr)}` : "";
 
   return {
+    institutions,
+    selectedInstitutionId,
+    setSelectedInstitutionId,
+    searchQuery,
+    setSearchQuery,
+    students,
+    loadingDirectory,
+    selectedStudent,
+    setSelectedStudent,
     unlocked,
     loading,
     recordCount,
     sampleQr,
     qrImageDataUrl,
+    qrOwnerStudent,
     qrByteLength,
     verifyLink,
     errorMsg,
     copied,
-    unlockAndGenerateSampleQr,
+    generateQrForSelectedStudent,
     copyQrPayload,
     downloadQrPng
   };
