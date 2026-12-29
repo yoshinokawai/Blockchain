@@ -24,12 +24,34 @@ contract DeployScript is Script {
             address(issuerRegistry)
         );
 
-        // Register deployer as initial demo university issuer
-        string memory demoDid = string.concat(
-            block.chainid == 80002 ? "did:ethr:amoy:" : "did:ethr:anvil:",
-            vm.toString(deployer)
-        );
-        issuerRegistry.registerIssuer(deployer, demoDid, "ED-Blockchain Demo University");
+        // Register initial universities with unique anti-forgery signature codes
+        if (block.chainid == 31337) {
+            bytes32 issuerRole = credential.ISSUER_ROLE();
+            address[4] memory unis = [
+                deployer,
+                address(0x70997970C51812dc3A010C7d01b50e0d17dc79C8),
+                address(0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC),
+                address(0x90F79bf6EB2c4f870365E785982E1f101E93b906)
+            ];
+            string[4] memory names = [
+                unicode"Đại học Bách khoa Hà Nội",
+                unicode"Đại học Công nghệ – ĐHQGHN",
+                unicode"Đại học Kinh tế Quốc dân",
+                unicode"Đại học FPT"
+            ];
+            string[4] memory codes = ["bk24", "cn26", "kt25", "fp27"];
+
+            for (uint256 i = 0; i < 4; i++) {
+                string memory did = string.concat("did:ethr:anvil:", vm.toString(unis[i]));
+                issuerRegistry.registerIssuerWithCode(unis[i], did, names[i], codes[i]);
+                if (unis[i] != deployer) {
+                    credential.grantRole(issuerRole, unis[i]);
+                }
+            }
+        } else {
+            string memory demoDid = string.concat("did:ethr:amoy:", vm.toString(deployer));
+            issuerRegistry.registerIssuerWithCode(deployer, demoDid, "ED-Blockchain Demo University", "ed26");
+        }
 
         vm.stopBroadcast();
 

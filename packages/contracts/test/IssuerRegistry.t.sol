@@ -53,4 +53,47 @@ contract IssuerRegistryTest is Test {
         registry.registerIssuer(stranger, DID_A, "Duplicate DID");
         vm.stopPrank();
     }
+
+    function test_RegisterIssuerWithSignatureCodeAndLookup() public {
+        vm.prank(admin);
+        registry.registerIssuerWithCode(uniA, DID_A, "HUST", "BK24");
+
+        assertTrue(registry.isActiveIssuer(uniA));
+        assertEq(registry.getIssuerSignatureCode(uniA), "bk24");
+        assertEq(registry.getIssuerAddressBySignatureCode("BK24"), uniA);
+        assertEq(registry.getIssuerAddressBySignatureCode("bk24"), uniA);
+    }
+
+    function test_RevertInvalidOrDuplicateSignatureCode() public {
+        vm.startPrank(admin);
+
+        // Missing digits
+        vm.expectRevert(abi.encodeWithSelector(IssuerRegistry.InvalidSignatureCode.selector, "abcd"));
+        registry.registerIssuerWithCode(uniA, DID_A, "HUST", "abcd");
+
+        // Missing letters
+        vm.expectRevert(abi.encodeWithSelector(IssuerRegistry.InvalidSignatureCode.selector, "1234"));
+        registry.registerIssuerWithCode(uniA, DID_A, "HUST", "1234");
+
+        // Too short (< 2 letters + 2 digits)
+        vm.expectRevert(abi.encodeWithSelector(IssuerRegistry.InvalidSignatureCode.selector, "a1b"));
+        registry.registerIssuerWithCode(uniA, DID_A, "HUST", "a1b");
+
+        // Special character
+        vm.expectRevert(abi.encodeWithSelector(IssuerRegistry.InvalidSignatureCode.selector, "ab-12"));
+        registry.registerIssuerWithCode(uniA, DID_A, "HUST", "ab-12");
+
+        // Valid registration
+        registry.registerIssuerWithCode(uniA, DID_A, "HUST", "a1b1");
+
+        // Duplicate code (case-insensitive)
+        vm.expectRevert(abi.encodeWithSelector(IssuerRegistry.SignatureCodeAlreadyRegistered.selector, "a1b1"));
+        registry.registerIssuerWithCode(
+            stranger,
+            "did:ethr:amoy:0x2222222222222222222222222222222222222222",
+            "Fake Uni",
+            "A1B1"
+        );
+        vm.stopPrank();
+    }
 }

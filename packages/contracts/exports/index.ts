@@ -82,6 +82,32 @@ export const ISSUER_REGISTRY_ABI = [
       { name: "institutionName", type: "string" }
     ],
     outputs: []
+  },
+  {
+    type: "function",
+    name: "registerIssuerWithCode",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "issuer", type: "address" },
+      { name: "did", type: "string" },
+      { name: "institutionName", type: "string" },
+      { name: "signatureCode", type: "string" }
+    ],
+    outputs: []
+  },
+  {
+    type: "function",
+    name: "getIssuerSignatureCode",
+    stateMutability: "view",
+    inputs: [{ name: "issuer", type: "address" }],
+    outputs: [{ name: "", type: "string" }]
+  },
+  {
+    type: "function",
+    name: "getIssuerAddressBySignatureCode",
+    stateMutability: "view",
+    inputs: [{ name: "signatureCode", type: "string" }],
+    outputs: [{ name: "", type: "address" }]
   }
 ] as const;
 
@@ -207,6 +233,23 @@ export const ACADEMIC_CREDENTIAL_ABI = [
     inputs: [
       { name: "tokenId", type: "uint256" },
       { name: "reasonHash", type: "bytes32" }
+    ],
+    outputs: []
+  },
+  {
+    type: "function",
+    name: "ISSUER_ROLE",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "bytes32" }]
+  },
+  {
+    type: "function",
+    name: "grantRole",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "role", type: "bytes32" },
+      { name: "account", type: "address" }
     ],
     outputs: []
   },
