@@ -239,7 +239,7 @@ export function VerifierView() {
                   <p className="text-xs text-muted-foreground">Chữ ký định danh trường</p>
                   <p className="font-medium text-emerald-700">
                     {hasVerifiedIssuerSig
-                      ? "Đã đối chiếu khớp on-chain (ẩn mã bí mật)"
+                      ? "Đã đối chiếu khớp on-chain"
                       : "Chưa xác thực / Không khớp"}
                   </p>
                 </div>

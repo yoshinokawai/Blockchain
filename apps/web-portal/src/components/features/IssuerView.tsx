@@ -83,7 +83,7 @@ export function IssuerView() {
               Danh sách Trường Đại học được Ủy quyền
             </CardTitle>
             <CardDescription>
-              Mỗi trường có ví EVM + <code>did:ethr</code> và mã chữ ký riêng được ẩn hoàn toàn trên giao diện để đảm bảo bảo mật.
+              Mỗi trường có ví EVM + <code>did:ethr</code> và mã chữ ký riêng được xác thực trên <code>IssuerRegistry</code>.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -156,7 +156,7 @@ export function IssuerView() {
                 <Input
                   type="password"
                   autoComplete="new-password"
-                  placeholder="Nhập mã bí mật (VD: a1b1)..."
+                  placeholder="Nhập mã chữ ký (VD: a1b1)..."
                   value={newUniCode}
                   onChange={(e) => setNewUniCode(e.target.value)}
                   className="font-mono"
@@ -224,7 +224,7 @@ export function IssuerView() {
                     autoComplete="off"
                     placeholder={
                       selectedInstitution
-                        ? `Nhập mã bí mật của ${selectedInstitution.name}...`
+                        ? `Nhập mã chữ ký của ${selectedInstitution.name}...`
                         : "Nhập mã chữ ký riêng của trường..."
                     }
                     value={confirmSignatureCode}
@@ -315,7 +315,7 @@ export function IssuerView() {
             </CardHeader>
             <CardContent className="space-y-2.5 text-sm text-muted-foreground">
               <p>
-                1. <strong>Mã chữ ký bảo mật riêng:</strong> Mỗi trường có mã bí mật (≥ 2 chữ cái &amp; ≥ 2 chữ số) ẩn khỏi giao diện công khai và ràng buộc duy nhất trên <code>IssuerRegistry</code>.
+                1. <strong>Mã chữ ký định danh trường:</strong> Mỗi trường có mã định danh riêng (≥ 2 chữ cái &amp; ≥ 2 chữ số) ràng buộc duy nhất trên <code>IssuerRegistry</code>.
               </p>
               <p>
                 2. <strong>Chữ ký mật mã ECDSA:</strong> Chỉ khóa riêng của chính trường đó mới ký được W3C JWT-VC và gọi <code>mintSingle</code>.
@@ -330,7 +330,7 @@ export function IssuerView() {
             <div className="flex items-start gap-2.5">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="text-xs leading-relaxed">
-                <strong>Bảo mật khóa:</strong> Mã chữ ký các trường và khóa AES PDF tuyệt đối không hiển thị công khai trên UI. Quản trị viên tra cứu mã nội bộ tại file <code>INSTITUTION_KEYS_README.md</code>.
+                <strong>Bảo mật dữ liệu:</strong> Tệp PDF gốc luôn được mã hóa AES-256-GCM trực tiếp tại trình duyệt; khóa giải mã chỉ lưu cục bộ phía client và không gửi lên server.
               </div>
             </div>
           </Alert>
@@ -351,8 +351,7 @@ export function IssuerView() {
                 <p className="text-xs">
                   Trường: <strong>{issuedSummary.student.institutionName}</strong> · Chữ ký trường
                   đã xác thực · PDF mã hóa AES-256-GCM cục bộ:{" "}
-                  <code>{issuedSummary.fileName}</code> ({issuedSummary.ciphertextChars} chars, khóa
-                  AES giữ bí mật phía client).
+                  <code>{issuedSummary.fileName}</code> ({issuedSummary.ciphertextChars} chars).
                 </p>
               </div>
             </div>

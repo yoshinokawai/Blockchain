@@ -96,9 +96,7 @@ export function useIssuerFlow() {
       }
       setNewUniName("");
       setNewUniCode("");
-      setUniSuccess(
-        `Đã đăng ký on-chain trường "${body.name}" (mã chữ ký đã được ẩn và bảo mật on-chain — hãy lưu lại vào INSTITUTION_KEYS_README.md).`
-      );
+      setUniSuccess(`Đã đăng ký thành công trường "${body.name}" trên IssuerRegistry.`);
       await refreshInstitutions();
       setSelectedInstitutionId(body.id);
     } catch (err) {
