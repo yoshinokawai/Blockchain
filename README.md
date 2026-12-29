@@ -12,8 +12,8 @@
 
 ### Bài toán giải quyết
 - **Với Nhà tuyển dụng (Verifier — `/verifier`):** Xác minh tính xác thực và trạng thái hiệu lực của bằng cấp trong **dưới 5 giây** bằng cách **tải/kéo-thả ảnh mã QR**, mở liên kết hoặc dán payload JSON — **hoàn toàn không cần cài ví Web3** và **không cần liên hệ nhà trường**.
-- **Với Sinh viên (Holder — `/holder`):** Lưu trữ bằng cấp trong **IndexedDB SSI Vault** mã hóa cục bộ (EIP-712 + HKDF-SHA256), chọn trường & tìm theo họ tên/MSSV để sinh **ảnh mã QR rút gọn (`~374 bytes < 600B`)** và cấp quyền xem bản PDF gốc có thời hạn tối đa 24 giờ.
-- **Với Trường Đại học (Issuer — `/issuer`):** Hỗ trợ **đa trường đại học** (có thể đăng ký thêm trường mới on-chain); mỗi trường sở hữu **ví EVM/`did:ethr` riêng** và **mã chữ ký định danh bảo mật duy nhất** (`≥ 2` chữ cái & `≥ 2` chữ số) ràng buộc trên `IssuerRegistry` để chống giả mạo chéo giữa các trường, phát hành hàng loạt (`MAX_BATCH_SIZE = 100`) và thu hồi không burn để giữ lịch sử kiểm toán.
+- **Với Sinh viên (Holder — `/holder`):** Lưu trữ bằng cấp trong **IndexedDB SSI Vault** mã hóa cục bộ (EIP-712 + HKDF-SHA256), chọn trường & tìm theo họ tên/MSSV để sinh **ảnh mã QR rút gọn (`~374 bytes < 600B`)**, cấp quyền xem PDF gốc 24h, và có thể **nâng cấp lên Smart Account (ERC-4337)** để tự khôi phục ví bằng **2/3 Guardians (Social Recovery)** mà vẫn giữ nguyên Soulbound NFT.
+- **Với Trường Đại học (Issuer — `/issuer`):** Hỗ trợ **đa trường đại học** (có thể đăng ký thêm trường mới on-chain); mỗi trường sở hữu **ví EVM/`did:ethr` riêng** và **mã chữ ký định danh bảo mật duy nhất** (`≥ 2` chữ cái & `≥ 2` chữ số) ràng buộc trên `IssuerRegistry` để chống giả mạo chéo giữa các trường, phát hành hàng loạt (`MAX_BATCH_SIZE = 100`), thu hồi không burn (`revoke`) và cấp lại nguyên tử khi sinh viên mất ví EOA (`reissue`).
 
 ---
 
@@ -32,26 +32,27 @@
 ```mermaid
 flowchart TD
     subgraph L1["Lớp 1: Frontend & Ví SSI (apps/web-portal — Next.js 15)"]
-        IssuerUI["(issuer) Cổng Trường ĐH<br/>Đa trường · Mã chữ ký bảo mật · AES PDF"]
-        HolderUI["(holder) Ví SSI Sinh viên<br/>Chọn trường · Tìm MSSV · Tạo ảnh QR PNG"]
+        IssuerUI["(issuer) Cổng Trường ĐH<br/>Đa trường · Cấp bằng · Revoke / Reissue"]
+        HolderUI["(holder) Ví SSI Sinh viên<br/>Tìm MSSV · QR PNG · ERC-4337 Social Recovery"]
         VerifierUI["(verifier) Cổng Nhà tuyển dụng<br/>Tải ảnh QR (jsQR) · Không cần ví Web3"]
     end
 
     subgraph L2["Lớp 2: W3C DID & Verifiable Credential (packages/ssi-core)"]
         DIDResolver["did:ethr Resolver<br/>(Chặn tuyệt đối did:key ở runtime)"]
-        VCEngine["JWT-VC (ES256K-R) · Compact QR (~374B)<br/>Xác minh 4 bước + Khớp mã trường on-chain"]
+        VCEngine["JWT-VC (ES256K-R) · Compact QR (~374B)<br/>Xác minh 4 bước (EOA + ERC-1271)"]
     end
 
     subgraph L3["Lớp 3: Lưu trữ Hybrid & Mã hóa (packages/storage-crypto + apps/pinning-service)"]
         AES["AES-256-GCM Client-side<br/>(Mã hóa PDF gốc, khóa không gửi server)"]
-        PinService["pinning-service (Fastify v5)<br/>IPFS Proxy · Directory · Access Grant 24h"]
+        PinService["pinning-service (Fastify v5)<br/>IPFS Proxy · Directory · Recovery · Grant 24h"]
         IPFS["IPFS (Pinata) hoặc .local-data/ipfs-store.json"]
     end
 
     subgraph L4["Lớp 4: Smart Contracts On-chain (Anvil 31337 / Polygon Amoy 80002)"]
         DIDReg["EthereumDIDRegistry (ERC-1056)"]
         IssuerReg["IssuerRegistry + AccessControl<br/>(address ↔ did:ethr ↔ signatureCode)"]
-        SBT["AcademicCredential<br/>(ERC721A + ERC-5192 Soulbound + Revocation)"]
+        SBT["AcademicCredential<br/>(ERC721A + ERC-5192 Soulbound + Reissue)"]
+        AA["SocialRecoveryAccount + Factory<br/>(ERC-4337 + ERC-1271 + 2/3 Guardians)"]
     end
 
     IssuerUI --> VCEngine
@@ -65,9 +66,11 @@ flowchart TD
     VCEngine --> DIDResolver
     DIDResolver --> DIDReg
     VCEngine --> IssuerReg
+    VCEngine --> AA
     AES --> PinService
     PinService --> IPFS
     PinService --> SBT
+    PinService --> AA
     SBT --> IssuerReg
 ```
 
@@ -102,13 +105,14 @@ Hệ thống tách dữ liệu theo **4 tầng lưu trữ** để loại bỏ đ
 ### 4.3. Xác minh 4 Bước Bắt buộc & Tải ảnh QR (`/verifier`)
 Nhà tuyển dụng mở `/verifier` (**không cần MetaMask**), **kéo-thả/tải ảnh mã QR (`.png`/`.jpg`/`.webp`)** (giải mã cục bộ tại trình duyệt qua `BarcodeDetector` / `jsQR` đa tỷ lệ), mở link `?qr=...` hoặc dán JSON. Hệ thống gọi 1-RPC `getVerificationSnapshot` và thực thi **4 bước bắt buộc**:
 1. **Bước 1 (`ISSUER_DID_AND_REGISTRY`):** Kiểm tra ví trường đang `active` trên `IssuerRegistry`, xác thực `did:ethr` trên `EthereumDIDRegistry`, và **đối chiếu khớp mã chữ ký trường on-chain với mã trong VC** (chặn giả mạo chéo giữa các trường).
-2. **Bước 2 (`VC_VP_SIGNATURES`):** Xác minh chữ ký mật mã của Trường trên JWT-VC và chữ ký sở hữu của Sinh viên trên Compact QR.
+2. **Bước 2 (`VC_VP_SIGNATURES`):** Xác minh chữ ký mật mã của Trường trên JWT-VC và chữ ký sở hữu của Sinh viên trên Compact QR (hỗ trợ cả **EOA** lẫn **Smart Account ERC-4337** qua chuẩn **ERC-1271 `isValidSignature`**).
 3. **Bước 3 (`ONCHAIN_HASH_BINDING`):** Tính lại `keccak256(canonical VC)` và so khớp tuyệt đối với `vcHash` neo on-chain.
 4. **Bước 4 (`ONCHAIN_REVOCATION_STATUS`):** Kiểm tra `isRevoked(tokenId) == false` trên `AcademicCredential`.
 
-### 4.4. Xem PDF Gốc (Access Grant 24h) & Thu hồi / Cấp lại
+### 4.4. Xem PDF Gốc (Access Grant 24h), Thu hồi (`revoke`) & 2 Cơ chế Khôi phục Ví
 - **Access Grant 24h:** Sinh viên ký Access Grant (TTL ≤ 86400s, chống replay bằng nonce) gửi tới `pinning-service`; khóa giải mã AES truyền qua URL fragment `#k=...` (không gửi lên server) để trang `/verifier/pdf/[grantId]` tự giải mã cục bộ.
-- **Thu hồi & Cấp lại:** `revoke(tokenId, reasonHash)` đánh dấu `isRevoked = true` mà **không burn** token để bảo toàn lịch sử kiểm toán; `reissue(...)` thực hiện thu hồi token cũ và mint token mới cho ví mới trong **1 giao dịch nguyên tử**.
+- **Thu hồi (`revoke`) & Cấp lại nguyên tử (`reissue` — cho ví EOA trên `/issuer`):** `revoke(tokenId, reasonHash)` đánh dấu `isRevoked = true` mà **không burn** token để bảo toàn lịch sử kiểm toán (chỉ trường đã cấp token hoặc Admin mới được thu hồi); khi sinh viên mất ví EOA, `reissue(...)` vừa thu hồi `oldTokenId` vừa cấp `newTokenId` sang ví mới trong **1 giao dịch nguyên tử** (QR cũ báo `REVOKED`, QR mới báo `VALID`).
+- **Khôi phục Ví Phi tập trung (`ERC-4337 Account Abstraction` + `Social Recovery` — trên `/holder`):** Sinh viên có thể nâng cấp lên `SocialRecoveryAccount` (`CREATE2`, hỗ trợ `validateUserOp` ERC-4337 & `isValidSignature` ERC-1271) kèm **3 Guardians (ngưỡng 2/3)** và timelock chống thông đồng (`cancelRecovery`). Khi mất khóa, 2/3 Guardians phê duyệt đổi `owner → newOwner` ngay trên **cùng 1 địa chỉ Smart Account** → **giữ nguyên `tokenId`**, không cần nhờ nhà trường thu hồi/cấp lại (QR từ khóa cũ lập tức báo `INVALID` ở Bước 2, QR từ khóa mới báo `VALID`).
 
 ---
 
@@ -127,21 +131,22 @@ ED-Blockchain/
 │   └── pinning-service/         # Fastify v5: IPFS proxy, Access Grant 24h, multi-university directory & issuance
 ├── packages/
 │   ├── contracts/
-│   │   ├── src/                 # EthereumDIDRegistry, IssuerRegistry, AcademicCredential, AcademicCredentialERC721
-│   │   ├── test/                # IssuerRegistry.t.sol, AcademicCredential.t.sol, benchmarks/GasBenchmark.t.sol
+│   │   ├── src/                 # EthereumDIDRegistry, IssuerRegistry, AcademicCredential, account/SocialRecoveryAccount (+Factory)
+│   │   ├── test/                # IssuerRegistry, AcademicCredential, SocialRecoveryAccount, benchmarks/GasBenchmark.t.sol
 │   │   ├── script/              # Deploy.s.sol (Anvil 31337 & Polygon Amoy 80002)
 │   │   └── exports/             # Typed ABIs (viem) cho ssi-core, pinning-service, web-portal
-│   ├── ssi-core/                # did:ethr resolver, JWT-VC (ES256K-R), Compact QR, 4-step verifier
+│   ├── ssi-core/                # did:ethr resolver, JWT-VC (ES256K-R), Compact QR (EOA + ERC-1271), 4-step verifier
 │   ├── storage-crypto/          # AES-256-GCM (Web Crypto API), URL fragment #k=..., IPFS client
 │   ├── shared-types/            # Domain TypeScript types thuần (không import contracts/crypto)
 │   └── config/                  # Zod env validation tách biệt client.ts & server.ts
 ├── e2e/
 │   ├── seed-local-demo.mjs      # Seed idempotent 10 sinh viên (MSSV 1000–1009) cho 4 trường + verify live
+│   ├── verify-recovery-e2e.mjs  # Kiểm thử E2E live cho reissue() nguyên tử & ERC-4337 Social Recovery (ERC-1271)
 │   ├── security-poc.test.mjs    # 6 bài test PoC tự động theo mô hình STRIDE
 │   ├── measure-latency.mjs      # Benchmark độ trễ xác minh 30 lượt (p50/p95/max)
 │   └── flows/                   # Đặc tả Playwright E2E
 ├── docs/
-│   ├── architecture/adr/        # ADR-001 → ADR-004
+│   ├── architecture/adr/        # ADR-001 → ADR-005
 │   ├── architecture/diagrams/   # Sequence Diagrams & sơ đồ kiến trúc
 │   ├── benchmarks/              # Gas Benchmark, STRIDE, W3C Compliance, Latency, Security Audit
 │   └── DEMO_SCRIPT.md           # Kịch bản demo bảo vệ 4 phút 30 giây
@@ -158,13 +163,13 @@ ED-Blockchain/
 | Hạng mục | Công nghệ thực tế | Vai trò |
 | :--- | :--- | :--- |
 | **Monorepo** | `pnpm@9.15.0` workspaces (`corepack pnpm`), TypeScript `5.x` | Quản lý 8 workspace packages, đồng bộ types & ABIs |
-| **Smart Contracts** | Solidity `^0.8.24`, **Foundry `v1.11.0`** (`forge`, `anvil`), `ERC721A v4.3.0`, OpenZeppelin `v5.1.0` | Triển khai Soulbound NFT, IssuerRegistry, Fuzz test & Gas Benchmark |
+| **Smart Contracts** | Solidity `^0.8.24`, **Foundry `v1.11.0`** (`forge`, `anvil`), `ERC721A v4.3.0`, OpenZeppelin `v5.1.0`, **ERC-4337 / ERC-1271** | Soulbound NFT, IssuerRegistry, SocialRecoveryAccount, Fuzz test & Gas Benchmark |
 | **Blockchain** | **Anvil** (`31337`, có `--state` lưu bền vững), **Polygon Amoy** (`80002`) | Mạng EVM phát triển cục bộ và testnet mục tiêu |
 | **DID & W3C VC** | `did:ethr` (`EthereumDIDRegistry`), JWT-VC (`ES256K-R`), `viem` | Định danh phi tập trung, ký/xác minh chứng chỉ & Compact QR |
 | **Mã hóa & Lưu trữ** | Web Crypto API (**AES-256-GCM**, **HKDF-SHA256**), IPFS (Pinata / local JSON store) | Mã hóa PDF cục bộ và lưu trữ phi tập trung |
 | **Backend Proxy** | **Fastify v5**, `@fastify/cors`, `tsx`, `zod` | Proxy IPFS, Access Grant 24h và Directory/Issuance cục bộ |
 | **Frontend & QR** | **Next.js 15** (App Router), React 19, Tailwind CSS, `lucide-react`, `qrcode`, `jsqr`, IndexedDB | Giao diện 3 vai trò, tạo ảnh QR PNG & giải mã ảnh QR cục bộ |
-| **Testing & CI** | Foundry Test, `node --test`, Playwright, GitHub Actions | 40 bài test tự động + đo độ trễ + Gas Benchmark |
+| **Testing & CI** | Foundry Test, `node --test`, Playwright, GitHub Actions | 45 bài test tự động + Live Recovery E2E + Latency + Gas Benchmark |
 
 ---
 
@@ -202,6 +207,7 @@ NEXT_PUBLIC_IPFS_GATEWAY_URL=http://localhost:4000/ipfs
 NEXT_PUBLIC_DID_REGISTRY_ADDRESS=0x5FbDB2315678afecb367f032d93F642f64180aa3
 NEXT_PUBLIC_ISSUER_REGISTRY_ADDRESS=0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
 NEXT_PUBLIC_CREDENTIAL_CONTRACT_ADDRESS=0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0
+NEXT_PUBLIC_ACCOUNT_FACTORY_ADDRESS=0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9
 ```
 
 ### Bước 3: Khởi chạy Local (Anvil có lưu bền vững + Deploy + Seed 10 sinh viên)
@@ -212,7 +218,7 @@ anvil --host 127.0.0.1 --port 8545 --chain-id 31337 --state .\.local-data\anvil-
 ```
 *(Nếu dùng Foundry cài cục bộ trong dự án trên Windows, thay `anvil` bằng `.\.foundry\bin\anvil.exe` và `forge` bằng `.\.foundry\bin\forge.exe`).*
 
-**Terminal 2 — Deploy 3 Smart Contract + đăng ký sẵn 4 trường đại học (chỉ cần chạy 1 lần đầu):**
+**Terminal 2 — Deploy 4 Smart Contract + đăng ký sẵn 4 trường đại học (chỉ cần chạy 1 lần đầu):**
 ```powershell
 cd packages/contracts
 $env:DEPLOYER_PRIVATE_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
@@ -227,6 +233,7 @@ $env:NEXT_PUBLIC_IPFS_GATEWAY_URL="http://localhost:4000/ipfs"
 $env:NEXT_PUBLIC_DID_REGISTRY_ADDRESS="0x5FbDB2315678afecb367f032d93F642f64180aa3"
 $env:NEXT_PUBLIC_ISSUER_REGISTRY_ADDRESS="0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512"
 $env:NEXT_PUBLIC_CREDENTIAL_CONTRACT_ADDRESS="0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0"
+$env:NEXT_PUBLIC_ACCOUNT_FACTORY_ADDRESS="0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9"
 corepack pnpm --parallel --filter "./apps/*" dev
 ```
 
@@ -246,24 +253,25 @@ Sau khi khởi chạy, truy cập trình duyệt tại:
 
 ---
 
-## 8. Kiểm thử Tự động (40/40 Tests Pass)
+## 8. Kiểm thử Tự động (45/45 Tests Pass)
 
 ```bash
 # 1. Lint & Typecheck toàn bộ 7/7 workspace packages
 corepack pnpm lint
 corepack pnpm -r --if-present typecheck
 
-# 2. Smart Contracts: 15/15 Foundry unit tests, fuzz tests (256 runs) & 10-config Gas Benchmark
+# 2. Smart Contracts: 18/18 Foundry unit tests (gồm SocialRecoveryAccount), fuzz tests (256 runs) & Gas Benchmark
 cd packages/contracts && forge test -vv
 
-# 3. Unit tests các lớp Crypto, SSI & Pinning/Directory (19/19 tests)
+# 3. Unit tests các lớp Crypto, SSI (gồm ERC-1271) & Pinning/Directory (21/21 tests)
 corepack pnpm --filter @ed-blockchain/storage-crypto test
 corepack pnpm --filter @ed-blockchain/ssi-core test
 corepack pnpm --filter @ed-blockchain/pinning-service test
 
-# 4. Kiểm thử tấn công STRIDE (6/6 PoC) & Đo độ trễ 30 lượt (p95 < 5000 ms)
+# 4. Kiểm thử tấn công STRIDE (6/6 PoC), Đo độ trễ 30 lượt & E2E Khôi phục ví live
 corepack pnpm test:security
 corepack pnpm bench:latency
+node e2e/verify-recovery-e2e.mjs
 
 # 5. Build production cho Web Portal
 corepack pnpm --filter @ed-blockchain/web-portal build
@@ -277,6 +285,7 @@ corepack pnpm --filter @ed-blockchain/web-portal build
 - **`ADR-002`:** [Lưu trữ Hybrid (IPFS Public Metadata + AES-256-GCM PDF + Access Grant 24h)](./docs/architecture/adr/ADR-002-hybrid-storage-aes-access-grant.md)
 - **`ADR-003`:** [`did:ethr` Key Rotation vs Re-issuance & Chặn `did:key` ở runtime](./docs/architecture/adr/ADR-003-did-ethr-key-rotation-vs-reissuance.md)
 - **`ADR-004`:** [Browser SSI Vault bằng IndexedDB + EIP-712 + HKDF-SHA256](./docs/architecture/adr/ADR-004-browser-ssi-vault-eip712-hkdf.md)
+- **`ADR-005`:** [ERC-4337 Account Abstraction & Social Recovery Wallet (ERC-1271)](./docs/architecture/adr/ADR-005-erc4337-social-recovery-wallet.md)
 
 | Thành viên | Phạm vi phụ trách | Đóng góp học thuật chính |
 | :--- | :--- | :--- |
@@ -290,7 +299,7 @@ corepack pnpm --filter @ed-blockchain/web-portal build
 
 - **Giả định ví EOA (RFC 6979):** Dẫn xuất khóa IndexedDB từ EIP-712 yêu cầu chữ ký tất định; hệ thống hỗ trợ Export/Import `.vault.json` để phòng mất dữ liệu khi xóa cache trình duyệt.
 - **Analog Hole trên Access Grant 24h:** Sau 24h liên kết tải ciphertext từ `pinning-service` hết hiệu lực, nhưng nếu người nhận đã sao lưu cục bộ cả ciphertext lẫn khóa `#k=...` trước đó thì vẫn có thể giải mã lại.
-- **Khôi phục ví khi mất khóa:** Hiện dùng `reissue()` nguyên tử qua xác minh ngoài chuỗi với nhà trường; hướng mở rộng tiếp theo là tích hợp **ERC-4337 Account Abstraction + Social Recovery**.
+- **Hạ tầng Bundler / Paymaster cho ERC-4337:** `SocialRecoveryAccount` đã triển khai chuẩn `validateUserOp` (ERC-4337 v0.7), `isValidSignature` (ERC-1271) và Social Recovery 2/3 Guardians (chạy trực tiếp trên Anvil). Hướng mở rộng tiếp theo cho mạng thực tế (Polygon Amoy/Mainnet) là kết nối dịch vụ **Bundler + Paymaster** (như Pimlico/Alchemy) để tài trợ phí gas (gasless UX) cho sinh viên và các Guardian.
 - **Selective Disclosure mức thuộc tính:** Mở rộng sang **Zero-Knowledge Proofs (BBS+ / zk-SNARKs)** để chứng minh điều kiện (vd: GPA ≥ 3.2) mà không tiết lộ giá trị chính xác.
 
 ---
