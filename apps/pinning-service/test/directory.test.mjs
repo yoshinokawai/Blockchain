@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DirectoryManager, validateSignatureCode } from "../dist/directory.js";
+
+test("validateSignatureCode enforces >= 2 letters and >= 2 digits (e.g. a1b1, bk24)", () => {
+  assert.equal(validateSignatureCode("a1b1").valid, true);
+  assert.equal(validateSignatureCode("BK24").normalized, "bk24");
+  assert.equal(validateSignatureCode("uni2026").valid, true);
+
+  assert.equal(validateSignatureCode("abcd").valid, false);
+  assert.equal(validateSignatureCode("1234").valid, false);
+  assert.equal(validateSignatureCode("a1b").valid, false);
+  assert.equal(validateSignatureCode("ab-12").valid, false);
+});
+
+test("DirectoryManager hides secret signatureCode in public responses and allows adding new universities", async () => {
+  const manager = new DirectoryManager(31337);
+  const initial = manager.listInstitutions();
+  assert.equal(initial.length, 4);
+  assert.deepEqual(
+    initial.map((i) => i.id),
+    ["uni-1", "uni-2", "uni-3", "uni-4"]
+  );
+  // Secret signatureCode MUST NOT leak in public listing
+  for (const uni of initial) {
+    assert.equal("signatureCode" in uni, false);
+    assert.equal(uni.hasSignatureCode, true);
+  }
+
+  // Add 5th university
+  const added = await manager.addInstitution({
+    name: "Đại học Quốc gia TP.HCM",
+    signatureCode: "A1B1"
+  });
+  assert.equal(added.id, "uni-5");
+  assert.equal("signatureCode" in added, false);
+  assert.equal(manager.listInstitutions().length, 5);
+
+  // Reject duplicate code
+  await assert.rejects(
+    async () =>
+      manager.addInstitution({
+        name: "Trường giả mạo",
+        signatureCode: "bk24"
+      }),
+    /đã được sử dụng/
+  );
+
+  // Reject invalid code
+  await assert.rejects(
+    async () =>
+      manager.addInstitution({
+        name: "Trường sai mã",
+        signatureCode: "abcd"
+      }),
+    /ít nhất 2 chữ cái và 2 chữ số/
+  );
+});
+
+test("DirectoryManager enforces secret signatureCode without leaking it on error and filters students", async () => {
+  const manager = new DirectoryManager(31337);
+
+  // Wrong confirmation signatureCode -> rejected and MUST NOT leak real code "bk24"
+  await assert.rejects(
+    async () =>
+      manager.issueStudentCredential({
+        institutionId: "uni-1",
+        confirmSignatureCode: "cn26",
+        studentId: "1000",
+        fullName: "Nguyễn Minh An",
+        major: "Khoa học Máy tính",
+        graduationYear: 2026
+      }),
+    (err) => {
+      assert.match(err.message, /không chính xác/);
+      assert.equal(err.message.includes("bk24"), false);
+      return true;
+    }
+  );
+
+  // Valid issuance for uni-1 & uni-2
+  const s1 = await manager.issueStudentCredential({
+    institutionId: "uni-1",
+    confirmSignatureCode: "bk24",
+    studentId: "1000",
+    fullName: "Nguyễn Minh An",
+    major: "Khoa học Máy tính",
+    graduationYear: 2026
+  });
+  const s2 = await manager.issueStudentCredential({
+    institutionId: "uni-2",
+    confirmSignatureCode: "cn26",
+    studentId: "1003",
+    fullName: "Phạm Quốc Huy",
+    major: "Trí tuệ Nhân tạo",
+    graduationYear: 2026
+  });
+
+  assert.equal(s1.studentId, "1000");
+  assert.equal(s2.studentId, "1003");
+  assert.equal("institutionCode" in s1, false);
+  assert.equal(manager.getNextSuggestedStudentId(), "1004");
+
+  // Filter by university
+  assert.equal(manager.listStudents({ institutionId: "uni-1" }).length, 1);
+  assert.equal(manager.listStudents({ institutionId: "uni-2" }).length, 1);
+
+  // Search by Vietnamese name (diacritic-insensitive) or studentId
+  assert.equal(manager.listStudents({ institutionId: "uni-1", query: "minh an" }).length, 1);
+  assert.equal(manager.listStudents({ institutionId: "uni-2", query: "1003" }).length, 1);
+  assert.equal(manager.listStudents({ institutionId: "uni-1", query: "1003" }).length, 0);
+});

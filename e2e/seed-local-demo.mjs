@@ -1,12 +1,8 @@
-import { createPublicClient, createWalletClient, http } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { createPublicClient, http } from "viem";
 import { foundry } from "viem/chains";
 import {
-  W3C_VC_CONTEXT_V1,
-  createCompactQrPresentation,
   createOnChainVerifierDeps,
-  formatEthrDid,
-  issueJwtVc,
+  parseCompactQr,
   verifyPresentation4Steps
 } from "../packages/ssi-core/dist/index.js";
 import { createStorageClient } from "../packages/storage-crypto/dist/index.js";
@@ -18,141 +14,126 @@ const DID_REGISTRY =
   process.env.NEXT_PUBLIC_DID_REGISTRY_ADDRESS ?? "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 const ISSUER_REGISTRY =
   process.env.NEXT_PUBLIC_ISSUER_REGISTRY_ADDRESS ?? "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
-const CREDENTIAL_CONTRACT =
-  process.env.NEXT_PUBLIC_CREDENTIAL_CONTRACT_ADDRESS ?? "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0";
 
-const MINT_SINGLE_ABI = [
+// Institution IDs & local dev keys (reference: INSTITUTION_KEYS_README.md)
+const DEMO_STUDENTS = [
+  // ĐH Bách khoa Hà Nội (uni-1) — 3 sinh viên
   {
-    type: "function",
-    name: "mintSingle",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "recipient", type: "address" },
-      { name: "vcHash", type: "bytes32" },
-      { name: "vcCid", type: "string" },
-      { name: "metadataCid", type: "string" }
-    ],
-    outputs: [{ name: "tokenId", type: "uint256" }]
+    institutionId: "uni-1",
+    confirmSignatureCode: "bk24",
+    studentId: "1000",
+    fullName: "Nguyễn Minh An",
+    degreeTitle: "Kỹ sư Đại học",
+    major: "Khoa học Máy tính",
+    graduationYear: 2026
+  },
+  {
+    institutionId: "uni-1",
+    confirmSignatureCode: "bk24",
+    studentId: "1001",
+    fullName: "Trần Thị Bảo Ngọc",
+    degreeTitle: "Kỹ sư Đại học",
+    major: "Kỹ thuật Phần mềm",
+    graduationYear: 2026
+  },
+  {
+    institutionId: "uni-1",
+    confirmSignatureCode: "bk24",
+    studentId: "1002",
+    fullName: "Lê Hoàng Phúc",
+    degreeTitle: "Kỹ sư Đại học",
+    major: "An toàn Thông tin",
+    graduationYear: 2025
+  },
+  // ĐH Công nghệ – ĐHQGHN (uni-2) — 3 sinh viên
+  {
+    institutionId: "uni-2",
+    confirmSignatureCode: "cn26",
+    studentId: "1003",
+    fullName: "Phạm Quốc Huy",
+    degreeTitle: "Cử nhân Đại học",
+    major: "Trí tuệ Nhân tạo",
+    graduationYear: 2026
+  },
+  {
+    institutionId: "uni-2",
+    confirmSignatureCode: "cn26",
+    studentId: "1004",
+    fullName: "Vũ Thu Hà",
+    degreeTitle: "Cử nhân Đại học",
+    major: "Hệ thống Thông tin",
+    graduationYear: 2026
+  },
+  {
+    institutionId: "uni-2",
+    confirmSignatureCode: "cn26",
+    studentId: "1005",
+    fullName: "Đỗ Quang Khải",
+    degreeTitle: "Cử nhân Đại học",
+    major: "Mạng Máy tính",
+    graduationYear: 2025
+  },
+  // ĐH Kinh tế Quốc dân (uni-3) — 2 sinh viên
+  {
+    institutionId: "uni-3",
+    confirmSignatureCode: "kt25",
+    studentId: "1006",
+    fullName: "Bùi Lan Anh",
+    degreeTitle: "Cử nhân Đại học",
+    major: "Công nghệ Tài chính",
+    graduationYear: 2026
+  },
+  {
+    institutionId: "uni-3",
+    confirmSignatureCode: "kt25",
+    studentId: "1007",
+    fullName: "Hoàng Đức Mạnh",
+    degreeTitle: "Cử nhân Đại học",
+    major: "Phân tích Dữ liệu Kinh doanh",
+    graduationYear: 2025
+  },
+  // ĐH FPT (uni-4) — 2 sinh viên
+  {
+    institutionId: "uni-4",
+    confirmSignatureCode: "fp27",
+    studentId: "1008",
+    fullName: "Ngô Gia Hân",
+    degreeTitle: "Cử nhân Đại học",
+    major: "Kỹ thuật Phần mềm",
+    graduationYear: 2026
+  },
+  {
+    institutionId: "uni-4",
+    confirmSignatureCode: "fp27",
+    studentId: "1009",
+    fullName: "Đặng Tuấn Kiệt",
+    degreeTitle: "Cử nhân Đại học",
+    major: "An ninh Mạng",
+    graduationYear: 2026
   }
 ];
 
-const issuer = privateKeyToAccount(
-  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
-);
-const holder = privateKeyToAccount(
-  "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
-);
-
-async function makeIssuerAuth() {
-  const timestamp = Math.floor(Date.now() / 1000);
-  const message = `ED-Blockchain Pinning Auth:${issuer.address.toLowerCase()}:${timestamp}`;
-  const signature = await issuer.signMessage({ message });
-  return {
-    "content-type": "application/json",
-    "x-issuer-address": issuer.address,
-    "x-issuer-signature": signature,
-    "x-issuer-timestamp": String(timestamp)
-  };
-}
-
 async function main() {
-  const publicClient = createPublicClient({ chain: foundry, transport: http(RPC_URL) });
-  const walletClient = createWalletClient({
-    account: issuer,
-    chain: foundry,
-    transport: http(RPC_URL)
-  });
+  const issued = [];
 
-  const issuerDid = formatEthrDid(31337, issuer.address);
-  const holderDid = formatEthrDid(31337, holder.address);
-  const issuedAtIso = new Date().toISOString();
-
-  // 1. Pin Public Metadata
-  const metadata = {
-    schemaVersion: "1.0.0",
-    studentFullName: "Nguyen Van A",
-    degreeTitle: "Bachelor of Science",
-    major: "Computer Science",
-    graduationYear: 2026,
-    institutionName: "ED-Blockchain Demo University",
-    issuerDid,
-    issuedAt: issuedAtIso,
-    encryptedPdfCid: "bafklocaldemoencryptedpdfplaceholder0000000000000000"
-  };
-
-  const metaRes = await fetch(`${PINNING_URL}/pin/metadata`, {
-    method: "POST",
-    headers: await makeIssuerAuth(),
-    body: JSON.stringify(metadata)
-  });
-  if (!metaRes.ok) {
-    throw new Error(`Failed to pin metadata: ${metaRes.status} ${await metaRes.text()}`);
-  }
-  const { cid: metadataCid } = await metaRes.json();
-
-  // 2. Build & sign W3C JWT-VC
-  const vc = {
-    "@context": [W3C_VC_CONTEXT_V1],
-    id: "urn:uuid:ed-demo-credential-token-1",
-    type: ["VerifiableCredential", "AcademicCredential"],
-    issuer: {
-      id: issuerDid,
-      name: "ED-Blockchain Demo University"
-    },
-    issuanceDate: issuedAtIso,
-    credentialSubject: {
-      id: holderDid,
-      studentId: "SV20260001",
-      fullName: "Nguyen Van A",
-      degreeTitle: "Bachelor of Science",
-      major: "Computer Science",
-      classification: "Excellent",
-      graduationYear: 2026,
-      publicMetadataCid: metadataCid,
-      encryptedPdfCid: metadata.encryptedPdfCid
-    },
-    onChainRef: {
-      chainId: 31337,
-      contractAddress: CREDENTIAL_CONTRACT,
-      tokenId: "1",
-      vcHash: "0x0000000000000000000000000000000000000000000000000000000000000000"
+  for (const stu of DEMO_STUDENTS) {
+    const res = await fetch(`${PINNING_URL}/directory/issue`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(stu)
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      throw new Error(`Failed to seed student ${stu.studentId}: ${res.status} ${body.error ?? ""}`);
     }
-  };
-
-  const { jwt, vcHash } = await issueJwtVc(vc, (msg) => issuer.signMessage({ message: msg }));
-
-  const vcRes = await fetch(`${PINNING_URL}/pin/vc`, {
-    method: "POST",
-    headers: await makeIssuerAuth(),
-    body: JSON.stringify({ jwt })
-  });
-  if (!vcRes.ok) {
-    throw new Error(`Failed to pin VC: ${vcRes.status} ${await vcRes.text()}`);
+    issued.push(body);
+    console.log(
+      `Seeded Token #${body.tokenId} | MSSV ${body.studentId} | ${body.fullName} | ${body.institutionName}`
+    );
   }
-  const { cid: vcCid } = await vcRes.json();
 
-  // 3. Mint tokenId = 1 on-chain via AcademicCredential.mintSingle
-  const txHash = await walletClient.writeContract({
-    address: CREDENTIAL_CONTRACT,
-    abi: MINT_SINGLE_ABI,
-    functionName: "mintSingle",
-    args: [holder.address, vcHash, vcCid, metadataCid]
-  });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
-  console.log("Seeded tokenId=1 on Anvil:", { txHash, status: receipt.status, vcCid, metadataCid });
-
-  // 4. End-to-End 4-Step Verification against live Anvil + live pinning-service
-  const qr = await createCompactQrPresentation(
-    {
-      chainId: 31337,
-      contractAddress: CREDENTIAL_CONTRACT,
-      tokenId: "1",
-      holderDid,
-      nonce: `e2e-${Date.now()}`
-    },
-    (msg) => holder.signMessage({ message: msg })
-  );
-
+  // Verify one credential per university end-to-end against live Anvil + pinning-service
+  const publicClient = createPublicClient({ chain: foundry, transport: http(RPC_URL) });
   const storage = createStorageClient({
     pinningServiceUrl: PINNING_URL,
     ipfsGatewayUrl: IPFS_GATEWAY
@@ -169,23 +150,27 @@ async function main() {
     fetchPublicMetadataByCid: (cid) => storage.fetchIpfsJson(cid)
   });
 
-  const verification = await verifyPresentation4Steps(qr, deps);
-  console.log(
-    "Live E2E Verification:",
-    JSON.stringify(
-      {
-        status: verification.status,
-        totalDurationMs: verification.totalDurationMs,
-        steps: verification.steps
-      },
-      null,
-      2
-    )
-  );
-
-  if (verification.status !== "VALID") {
-    throw new Error(`Expected VALID, got ${verification.status}`);
+  for (const sample of [issued[0], issued[3], issued[6], issued[8]]) {
+    const qrRes = await fetch(`${PINNING_URL}/directory/students/${sample.tokenId}/qr`, {
+      method: "POST"
+    });
+    const qrBody = await qrRes.json();
+    if (!qrRes.ok) {
+      throw new Error(`Failed to generate QR for Token #${sample.tokenId}: ${qrBody.error}`);
+    }
+    const qr = parseCompactQr(qrBody.serialized);
+    const verification = await verifyPresentation4Steps(qr, deps);
+    console.log(
+      `Verified Token #${sample.tokenId} (${sample.institutionName} / MSSV ${sample.studentId}) -> ${verification.status} in ${verification.totalDurationMs} ms`
+    );
+    if (verification.status !== "VALID") {
+      throw new Error(
+        `Verification failed for Token #${sample.tokenId}: ${JSON.stringify(verification.steps)}`
+      );
+    }
   }
+
+  console.log(`\nSuccessfully seeded ${issued.length} students across 4 universities and verified all 4 issuers!`);
 }
 
 main().catch((err) => {
