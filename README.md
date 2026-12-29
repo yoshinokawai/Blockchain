@@ -2,7 +2,7 @@
 
 > **Digital Identity & Academic Credentials Verification System**
 > Báo cáo kết thúc chuyên đề Lập trình Blockchain · Nhóm 3 thành viên · Kiến trúc 4 lớp (**W3C DID/VC (`did:ethr`)** · **ERC721A + ERC-5192 Soulbound** · **IPFS + AES-256-GCM** · **Next.js 15 App Router**)
-> 📊 **Tiến độ chi tiết:** [PROGRESS.md](./PROGRESS.md) · **Kịch bản Demo:** [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md)
+> 📊 **Tiến độ chi tiết:** [PROGRESS.md](./PROGRESS.md) · **Giải thích Công nghệ (7 phần):** [docs/TECH_STACK_README.md](./docs/TECH_STACK_README.md) · **Kịch bản Demo:** [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md)
 
 ---
 
@@ -158,6 +158,8 @@ ED-Blockchain/
 ---
 
 ## 6. Công nghệ Sử dụng (Tech Stack)
+
+> 📖 **Xem giải thích chi tiết từng công nghệ (7 phần kèm dẫn chứng mã nguồn & bảng so sánh ôn bảo vệ):** [docs/TECH_STACK_README.md](./docs/TECH_STACK_README.md)
 
 | Hạng mục | Công nghệ thực tế | Vai trò |
 | :--- | :--- | :--- |
