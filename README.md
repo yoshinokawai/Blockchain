@@ -143,8 +143,7 @@ ED-Blockchain/
 │   ├── seed-local-demo.mjs      # Seed idempotent 10 sinh viên (MSSV 1000–1009) cho 4 trường + verify live
 │   ├── verify-recovery-e2e.mjs  # Kiểm thử E2E live cho reissue() nguyên tử & ERC-4337 Social Recovery (ERC-1271)
 │   ├── security-poc.test.mjs    # 6 bài test PoC tự động theo mô hình STRIDE
-│   ├── measure-latency.mjs      # Benchmark độ trễ xác minh 30 lượt (p50/p95/max)
-│   └── flows/                   # Đặc tả Playwright E2E
+│   └── measure-latency.mjs      # Benchmark độ trễ xác minh 30 lượt (p50/p95/max)
 ├── docs/
 │   ├── architecture/adr/        # ADR-001 → ADR-005
 │   ├── architecture/diagrams/   # Sequence Diagrams & sơ đồ kiến trúc
@@ -169,7 +168,7 @@ ED-Blockchain/
 | **Mã hóa & Lưu trữ** | Web Crypto API (**AES-256-GCM**, **HKDF-SHA256**), IPFS (Pinata / local JSON store) | Mã hóa PDF cục bộ và lưu trữ phi tập trung |
 | **Backend Proxy** | **Fastify v5**, `@fastify/cors`, `tsx`, `zod` | Proxy IPFS, Access Grant 24h và Directory/Issuance cục bộ |
 | **Frontend & QR** | **Next.js 15** (App Router), React 19, Tailwind CSS, `lucide-react`, `qrcode`, `jsqr`, IndexedDB | Giao diện 3 vai trò, tạo ảnh QR PNG & giải mã ảnh QR cục bộ |
-| **Testing & CI** | Foundry Test, `node --test`, Playwright, GitHub Actions | 45 bài test tự động + Live Recovery E2E + Latency + Gas Benchmark |
+| **Testing & CI** | Foundry Test, `node --test`, GitHub Actions | 45 bài test tự động + Live Recovery E2E + Latency + Gas Benchmark |
 
 ---
 

@@ -16,7 +16,8 @@
     "test": "pnpm -r --if-present test",
     "test:security": "node --test e2e/security-poc.test.mjs",
     "bench:latency": "node e2e/measure-latency.mjs",
-    "test:e2e": "playwright test --config=e2e/playwright.config.ts",
+    "seed:local": "node e2e/seed-local-demo.mjs",
+    "test:e2e": "node e2e/verify-recovery-e2e.mjs",
     "contracts:build": "pnpm --filter @ed-blockchain/contracts build",
     "contracts:test": "pnpm --filter @ed-blockchain/contracts test",
     "contracts:gas": "pnpm --filter @ed-blockchain/contracts test:gas"
