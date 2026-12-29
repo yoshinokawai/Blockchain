@@ -25,7 +25,8 @@ export const clientEnvSchema = z.object({
   NEXT_PUBLIC_IPFS_GATEWAY_URL: z.string().url().default("https://gateway.pinata.cloud/ipfs"),
   NEXT_PUBLIC_ISSUER_REGISTRY_ADDRESS: optionalHexAddress,
   NEXT_PUBLIC_CREDENTIAL_CONTRACT_ADDRESS: optionalHexAddress,
-  NEXT_PUBLIC_DID_REGISTRY_ADDRESS: optionalHexAddress
+  NEXT_PUBLIC_DID_REGISTRY_ADDRESS: optionalHexAddress,
+  NEXT_PUBLIC_ACCOUNT_FACTORY_ADDRESS: optionalHexAddress
 });
 
 export type ClientEnv = z.infer<typeof clientEnvSchema>;

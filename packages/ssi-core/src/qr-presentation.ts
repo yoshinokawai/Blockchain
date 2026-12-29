@@ -1,5 +1,5 @@
 import type { CompactQrPresentation, DidString, HexAddress } from "@ed-blockchain/shared-types";
-import { verifyMessage } from "viem";
+import { verifyMessage, type PublicClient } from "viem";
 
 export interface CreateCompactQrInput {
   readonly chainId: number;
@@ -48,14 +48,29 @@ export async function createCompactQrPresentation(
   };
 }
 
+/**
+ * Verify Holder signature on a Compact QR Presentation.
+ * When `publicClient` is provided, delegates to `publicClient.verifyMessage` so BOTH
+ * standard EOA wallets AND ERC-4337 Smart Contract Wallets (via ERC-1271 `isValidSignature`)
+ * are verified seamlessly on-chain.
+ */
 export async function verifyCompactQrSignature(
   qr: CompactQrPresentation,
-  expectedHolderAddress: HexAddress
+  expectedHolderAddress: HexAddress,
+  publicClient?: PublicClient
 ): Promise<boolean> {
   const { holderSignature, ...unsigned } = qr;
+  const message = buildCompactQrMessage(unsigned);
+  if (publicClient) {
+    return publicClient.verifyMessage({
+      address: expectedHolderAddress,
+      message,
+      signature: holderSignature
+    });
+  }
   return verifyMessage({
     address: expectedHolderAddress,
-    message: buildCompactQrMessage(unsigned),
+    message,
     signature: holderSignature
   });
 }

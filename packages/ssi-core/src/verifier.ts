@@ -74,6 +74,10 @@ export interface VerifierDependencies {
     issuerAddress: HexAddress
   ) => Promise<boolean>;
   readonly fetchIssuerSignatureCode?: (issuerAddress: HexAddress) => Promise<string | undefined>;
+  readonly verifyHolderSignature?: (
+    qr: CompactQrPresentation,
+    expectedHolderAddress: HexAddress
+  ) => Promise<boolean>;
   readonly fetchJwtVcByCid: (vcCid: string) => Promise<string>;
   readonly fetchPublicMetadataByCid: (metadataCid: string) => Promise<PublicCredentialMetadata>;
 }
@@ -141,6 +145,10 @@ export function createOnChainVerifierDeps(params: {
       }
     },
 
+    async verifyHolderSignature(qr, expectedHolderAddress) {
+      return verifyCompactQrSignature(qr, expectedHolderAddress, publicClient);
+    },
+
     fetchJwtVcByCid: params.fetchJwtVcByCid,
     fetchPublicMetadataByCid: params.fetchPublicMetadataByCid
   };
@@ -168,11 +176,13 @@ export async function verifyPresentation4Steps(
     const snapshot = await deps.fetchOnChainSnapshot(qr.contractAddress, tokenId);
     const snapshotMs = performance.now() - snapshotStart;
 
-    // Parallelize IPFS fetches (JWT-VC + Public Metadata) AND Holder QR signature check
+    // Parallelize IPFS fetches (JWT-VC + Public Metadata) AND Holder QR signature check (EOA / ERC-1271)
     const ioStart = performance.now();
     const [jwtVc, holderSigValid, publicMetadata] = await Promise.all([
       deps.fetchJwtVcByCid(snapshot.vcCid),
-      verifyCompactQrSignature(qr, snapshot.owner),
+      deps.verifyHolderSignature
+        ? deps.verifyHolderSignature(qr, snapshot.owner)
+        : verifyCompactQrSignature(qr, snapshot.owner),
       deps.fetchPublicMetadataByCid(snapshot.metadataCid).catch(() => undefined)
     ]);
 

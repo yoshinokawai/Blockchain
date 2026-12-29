@@ -134,6 +134,17 @@ export interface InstitutionRecord {
   readonly studentCount: number;
 }
 
+export interface StudentSmartAccountInfo {
+  readonly accountAddress: HexAddress;
+  readonly ownerAddress: HexAddress;
+  readonly guardians: readonly {
+    readonly label: string;
+    readonly address: HexAddress;
+  }[];
+  readonly threshold: number;
+  readonly recoveryCount: number;
+}
+
 /**
  * Directory entry linking a student (`studentId` e.g. "1000") to their university
  * and on-chain Soulbound credential (`tokenId`) for Holder QR lookup & demo workflows.
@@ -153,4 +164,10 @@ export interface StudentDirectoryRecord {
   readonly vcCid: string;
   readonly metadataCid: string;
   readonly txHash?: HexBytes32;
+  readonly status?: "ACTIVE" | "REVOKED";
+  readonly revokedReason?: string;
+  readonly reissuedToTokenId?: string;
+  readonly reissuedFromTokenId?: string;
+  readonly walletType?: "EOA" | "ERC4337_SMART_ACCOUNT";
+  readonly smartAccount?: StudentSmartAccountInfo;
 }

@@ -226,3 +226,57 @@ test("Anti-forgery signatureCode validation & Step 1 cross-university spoofing r
   assert.equal(spoofed.status, "INVALID");
   assert.equal(spoofed.steps[0].passed, false);
 });
+
+test("ERC-1271 Smart Account holder verification rotates cleanly after Social Recovery", async () => {
+  const vc = buildSampleVc();
+  const { jwt, vcHash } = await issueJwtVc(vc, (msg) =>
+    ISSUER_ACCOUNT.signMessage({ message: msg })
+  );
+  const smartAccountAddress = "0x1111111111111111111111111111111111111111";
+  const oldQr = await createCompactQrPresentation(
+    {
+      chainId: 31337,
+      contractAddress: CONTRACT_ADDR,
+      tokenId: "1",
+      holderDid: formatEthrDid(31337, smartAccountAddress),
+      nonce: "erc1271-before-recovery"
+    },
+    (msg) => HOLDER_ACCOUNT.signMessage({ message: msg })
+  );
+
+  const makeSmartDeps = (acceptsOldKey) => ({
+    fetchOnChainSnapshot: async () => ({
+      owner: smartAccountAddress,
+      vcHash,
+      vcCid: "bafkreivc123",
+      metadataCid: "bafkreimeta123",
+      issuer: ISSUER_ACCOUNT.address,
+      issuerActive: true,
+      revocation: { isRevoked: false, revokedAt: 0, reasonHash: "0x" + "00".repeat(32) }
+    }),
+    resolveIssuerDidAuthorized: async () => true,
+    verifyHolderSignature: async () => acceptsOldKey,
+    fetchJwtVcByCid: async () => jwt,
+    fetchPublicMetadataByCid: async () => ({
+      schemaVersion: "1.0.0",
+      studentId: "1000",
+      studentFullName: "Nguyen Van A",
+      degreeTitle: "Bachelor of Engineering",
+      major: "Computer Science",
+      graduationYear: 2026,
+      institutionName: "HUST",
+      issuerDid: vc.issuer.id,
+      issuedAt: vc.issuanceDate,
+      encryptedPdfCid: "bafkreipdf123"
+    })
+  });
+
+  // Before recovery: ERC-1271 accepts old owner key -> VALID
+  const before = await verifyPresentation4Steps(oldQr, makeSmartDeps(true));
+  assert.equal(before.status, "VALID");
+
+  // After Social Recovery rotates owner key on the same Smart Account -> old QR is INVALID
+  const after = await verifyPresentation4Steps(oldQr, makeSmartDeps(false));
+  assert.equal(after.status, "INVALID");
+  assert.equal(after.steps[1].passed, false);
+});
